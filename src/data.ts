@@ -1,4 +1,4 @@
-import { Category, CustomerProfile, Season, VehicleKind, Weather } from './sim/types';
+import { Category, CustomerProfile, Season, VehicleKind, Weather, StoreEvent } from './sim/types';
 import type { CatalogItem, Effects, ProfileSpec, SimConfig } from './sim/types';
 
 /** Edge length of a tile in flat floor artwork, before it is projected. */
@@ -36,6 +36,8 @@ export const DEFAULT_CONFIG: Readonly<SimConfig> = {
   lorriesPerHour: 2,
   weather: Weather.Fine,
   season: Season.Normal,
+  event: StoreEvent.None,
+  purchaseLimit: false,
   durationMinutes: 60,
   seed: 20261208,
 };
@@ -49,10 +51,12 @@ export const WARM_UP_SECONDS = 480;
 export const ECONOMICS = {
   /** Share of the retail price left after paying for the goods. */
   grossMargin: 0.25,
-  cashierPerHour: 15,
-  guardianPerHour: 16,
-  securityPerHour: 15,
-  warehousePerHour: 14,
+  /** Hourly cost of each kind of work. Time that till staff spend filling shelves is shop-floor work. */
+  shopFloorPerHour: 13,
+  cashierPerHour: 14.5,
+  guardianPerHour: 15,
+  securityPerHour: 15.5,
+  warehousePerHour: 17,
   /** Purchase, maintenance and software for one self-checkout, spread per trading hour. */
   selfCheckoutPerHour: 1.5,
   /** Share of a delivery order's value that the app keeps. */
@@ -63,7 +67,9 @@ export const ECONOMICS = {
 export const TIMING = {
   customerSpeed: [1.1, 1.6],
   guardianSpeed: 1.8,
-  guardianPause: [4, 12],
+  guardianPause: [2, 4],
+  /** Jobs between call-outs. Any of them is dropped as soon as a light goes red. */
+  guardianJob: [10, 25],
   selfScan: [3, 6],
   mannedScan: [1.5, 2.8],
   selfPayment: [12, 28],
@@ -258,6 +264,9 @@ export const THEFT = {
   /** Chance that a self-checkout customer is stopped, having paid for everything or not. */
   suspectInnocent: 0.006,
   suspectGuilty: 0.15,
+  /** Chance that the police are called to a suspect at the machine, guilty or not. */
+  policeIfGuilty: 1,
+  policeIfInnocent: 0.4,
   /** How long a guardian waits for security before dealing with a suspect alone. */
   waitForSecurity: 60,
 } as const;
@@ -271,6 +280,14 @@ export const POLICE = {
   /** Seconds before walking in that the car comes into view, and that they get out of it. */
   drive: 50,
   getOut: 8,
+} as const;
+
+/** How shoppers react to the police. Each one reacts once per visit, if they come close enough. */
+export const ALARM = {
+  radius: 8,
+  /** Chance of walking out at once, and otherwise of skipping the rest of the shopping list. */
+  walkOut: 0.12,
+  cutShort: 0.3,
 } as const;
 
 /** Orders placed through a delivery app and collected by a courier. */
@@ -297,6 +314,8 @@ export const ANGER = {
   perSecondQueuing: 0.5,
   perSecondStuck: 1,
   soldOut: 40,
+  /** For each second stuck in traffic or waiting for a parking space. */
+  perSecondInTraffic: 0.3,
   wronglySuspected: 250,
   /** Seconds that a row with a member of staff lasts. */
   row: [30, 100],
@@ -307,13 +326,15 @@ export const ANGER = {
 
 /** Cars and people in front of the store. Speeds in tiles per second. */
 export const OUTSIDE = {
-  /** Seconds before reaching the door that a visitor comes into view. */
+  /** How far ahead visits are planned, and how long before they are due cars come into view. */
   notice: 150,
+  drive: 75,
+  /** Seconds drivers wait for a parking space before giving up and going elsewhere. */
+  spacePatience: [120, 420],
   roadSpeed: 9,
   laneSpeed: 5,
   policeSpeed: 13,
   parkingSpeed: 2,
-  walkSpeed: 1.4,
   courierSpeed: [1.5, 2],
   /** Space left to the vehicle in front, and to somebody crossing. */
   gap: 1.3,
@@ -376,6 +397,7 @@ export const CATEGORIES: readonly Category[] = [
   Category.Grocery,
   Category.Frozen,
   Category.Household,
+  Category.ToiletRoll,
   Category.Snacks,
   Category.Alcohol,
 ];
@@ -439,6 +461,34 @@ function lunchItem(id: string, name: string, elsewhere: Category, price: number)
   return { ...item(id, name, Category.FoodToGo, price), elsewhere };
 }
 
+/** What happens on top of the time of year. */
+export const EVENTS: Readonly<Record<StoreEvent, Effects>> = {
+  [StoreEvent.None]: {},
+  // Offices are empty, so few come for lunch. Everybody else stocks up.
+  [StoreEvent.PanicBuying]: {
+    arrivals: 1.3,
+    basketSize: 1.2,
+    deliveries: 1.6,
+    alcohol: 1.2,
+    errors: 1.2,
+    tolerance: 0.65,
+    hurry: 1.1,
+    lorryGap: 1.3,
+    profiles: { [CustomerProfile.Lunch]: 0.4, [CustomerProfile.Bulk]: 1.6 },
+    demand: { [Category.Grocery]: 2, [Category.Household]: 1.5, [Category.Frozen]: 1.3 },
+  },
+};
+
+/** Hoarding. The emptier the shelves look, the more people join in, which empties them faster. */
+export const PANIC = {
+  /** What people hoard, and the most that one of them grabs on top of what they came for. */
+  hoarded: { [Category.ToiletRoll]: 8, [Category.Grocery]: 6 } as Partial<Record<Category, number>>,
+  /** Chance of going for toilet roll without needing any: with full shelves, and with empty ones. */
+  joinIn: [0.3, 0.85],
+  /** Most of each hoarded product that a customer may have when there is a limit. */
+  limit: 2,
+} as const;
+
 export const CATALOG: readonly CatalogItem[] = [
   lunchItem('club-sandwich', 'Chicken club sandwich', Category.Chilled, 3.4),
   lunchItem('wrap', 'Falafel wrap', Category.Chilled, 3.25),
@@ -471,7 +521,8 @@ export const CATALOG: readonly CatalogItem[] = [
   item('pizza', 'Margherita pizza', Category.Frozen, 2.75),
   item('icecream', 'Vanilla ice cream', Category.Frozen, 3.4),
   item('detergent', 'Laundry liquid', Category.Household, 6.5),
-  item('tissues', 'Toilet roll, 9 pack', Category.Household, 5.25),
+  item('bleach', 'Thick bleach', Category.Household, 1.3),
+  item('tissues', 'Toilet roll, 9 pack', Category.ToiletRoll, 5.25),
   item('crisps', 'Crisps, 6 pack', Category.Snacks, 1.95),
   item('chocolate', 'Milk chocolate', Category.Snacks, 1.6),
   item('water', 'Sparkling water', Category.Snacks, 0.85),

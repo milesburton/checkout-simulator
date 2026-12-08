@@ -1,8 +1,11 @@
-# Checkout Shift
+# Checkout Simulator
 
-A browser simulation of a supermarket front end, built to show what happens when self-checkouts
-replace manned lanes. Shoppers arrive, fill a basket, pick a lane, queue and pay on an isometric
-tile map in the style of a theme-park game, with detailed artwork drawn entirely in code. The panel tracks queues, labour, shrinkage and profit.
+Understanding the dynamics of supermarket customer flow.
+
+A browser simulation of a supermarket, from the road outside to the stockroom. Shoppers arrive, park,
+fill a basket, queue and pay on an isometric tile map drawn entirely in code. Change the mix of
+checkouts, the staffing, the weather, the season or the mood of the public, and the panel shows what
+happens to queues, labour, losses and profit.
 
 ## What it simulates
 
@@ -18,8 +21,8 @@ tile map in the style of a theme-park game, with detailed artwork drawn entirely
   machine notices, and on alcohol. Forgotten scans that nobody notices become shrinkage.
 - **Thought bubbles** show why somebody is stuck at a locked machine and for how long. They turn red
   after 30 seconds, and from 1.6× zoom they spell the thought out.
-- **Guardians** unlock self-checkouts and hand over app orders. With none on shift, a manager turns
-  up after about two minutes.
+- **Guardians** unlock self-checkouts and hand over app orders. In between they clean machines, tidy
+  and help shoppers. With none on shift, a manager turns up after about two minutes.
 - **The receipt barrier** makes self-checkout customers scan a receipt to get out. It can be
   switched off.
 - **Food to go** puts lunch items in one area by the door. Switch it off and the same lunch shoppers
@@ -36,8 +39,10 @@ tile map in the style of a theme-park game, with detailed artwork drawn entirely
 **Disruption**
 
 - **Thieves** pocket things or run for the door with a trolley. Security tries to head them off.
-- **The police** are called whenever security catches a thief. The guard is tied up until officers
-  arrive, take a statement and drive the thief away, so other thieves have an easier time.
+- **The police** are called whenever security catches a thief, and to some suspected thefts at
+  self-checkouts. The guard is tied up until they finish, so other thieves have an easier time.
+- **Alarm** spreads when officers stop somebody at a checkout. Some shoppers nearby walk out and others
+  cut their shopping short. The panel shows the sales lost.
 - **Suspected theft** at a self-checkout takes a guardian and security away from everything else,
   and the suspect may have done nothing wrong.
 - **Tempers** fray with waiting, empty shelves and wrong accusations. Rows hold up a lane, and staff
@@ -50,24 +55,33 @@ Rain, snow, cold and heat change how many people come, what they buy and how the
 brings more people, fuller baskets, more thieves and more self-checkout errors. The page opens in
 Christmas mode in December.
 
+**Panic buying**
+
+The Covid-19 style event brings more people with fuller baskets and shorter tempers. Many grab toilet
+roll they do not need, and the emptier the shelf, the more of them join in. An optional limit of two
+per customer rations it.
+
 **Outside**
 
-Cars, taxis, buses, couriers, lorries, police and pedestrians come and go, and can hold each other
-up. This is for show: people reach the door on schedule whatever the traffic does, so it never
-changes the results.
+Cars, taxis, buses, couriers, lorries, police and pedestrians share one road and can hold each other
+up. Nobody is in the store until they reach the door. Drivers queue for a space when the car park is
+full, get crosser as they wait, and go home if it takes too long. Lorries can be late too.
 
 There are always 16 checkout positions. The self-checkout ratio sets how many are self-service.
 Manned lanes have a queue each. Self-checkouts stand in two facing rows and share a single queue.
 
-The same seed sends in the same customers with the same baskets, so after changing a slider and
-pressing Reset, any difference comes from the new settings. (Raising or lowering customers per
-minute keeps the baskets but changes the arrival times.)
+The same seed plans the same customers with the same baskets, so after changing a setting and pressing
+Reset, you are comparing like with like. Traffic then decides when they get in, and whether they do,
+so results from one seed are noisy. Average several before drawing conclusions. (Changing customers
+per minute changes the planned arrival times.)
 
 ### How the money works
 
 `net profit = revenue × gross margin − labour − equipment − shrinkage − delivery commission`
 
-- Labour covers cashiers, guardians, security and the warehouse team for the whole run, including idle time. The per-customer
+- Labour covers cashiers, guardians, security and the warehouse team for the whole run, including idle
+  time. Each role has its own rate: shop-floor work is paid least and the warehouse most. Time that
+  till staff or guardians spend filling shelves is paid at the shop-floor rate. The per-customer
   `laborCost` and `guardianCost` cover only time spent on that customer, so they add up to less.
 - Shrinkage is the cost price of goods that left unpaid, including what escaped thieves took. Stock is
   recovered from thieves who are caught.
@@ -101,6 +115,8 @@ not empty.
 
 ```sh
 npm test
+npm run test:coverage   # fails below 80% on src/sim
+npm run test:e2e        # browser smoke test (first: npx playwright install chromium)
 npm run lint
 npm run typecheck
 ```
@@ -116,7 +132,7 @@ The static site is written to `dist/`. Asset paths are relative, so it works fro
 
 ## Deployment
 
-Live at [milesburton.com/checkout-shift](https://milesburton.com/checkout-shift/). Every push to
+Live at [milesburton.com/checkout-simulator](https://milesburton.com/checkout-simulator/). Every push to
 `main` that passes the checks is deployed to GitHub Pages. The repository is private, but the site is
 public.
 
@@ -134,7 +150,8 @@ Everything is in `src/data.ts`:
 | `STOCK`, `STAFF`, `WAREHOUSE`      | Shelves, breaks, stockroom, freezer, lorries and spills  |
 | `THEFT`, `POLICE`, `ANGER`         | Thieves, security, police response and tempers           |
 | `DELIVERY`, `OUTSIDE`              | App orders, traffic and how people travel                |
-| `WEATHERS`, `SEASONS`              | What each kind of weather and Christmas changes          |
+| `WEATHERS`, `SEASONS`, `EVENTS`    | What weather, Christmas and panic buying change          |
+| `PANIC`, `ALARM`                   | Hoarding and rationing, and how police unsettle shoppers |
 | `DISRUPTION`                       | How much incidents slow down people nearby               |
 
 ## Extending

@@ -1,5 +1,5 @@
-import { CATEGORIES, SEASONS, WEATHERS } from '../data';
-import { Category, CustomerProfile } from './types';
+import { CATEGORIES, EVENTS, SEASONS, WEATHERS } from '../data';
+import { Category, CustomerProfile, StoreEvent } from './types';
 import type { Effects, SimConfig } from './types';
 
 /** How the weather and the time of year change things. 1 means no change, unless noted. */
@@ -23,6 +23,9 @@ export interface Conditions {
   reluctance: number;
   /** Whether people bring the weather in on their shoes. */
   wetFloor: boolean;
+  /** Whether people hoard, and whether they are rationed. */
+  panic: boolean;
+  rationed: boolean;
   profiles: Record<CustomerProfile, number>;
   demand: Record<Category, number>;
 }
@@ -30,10 +33,13 @@ export interface Conditions {
 export function conditionsFor({
   weather,
   season,
-}: Pick<SimConfig, 'weather' | 'season'>): Conditions {
-  const both: readonly Effects[] = [WEATHERS[weather], SEASONS[season]];
+  event = StoreEvent.None,
+  purchaseLimit = false,
+}: Pick<SimConfig, 'weather' | 'season'> &
+  Partial<Pick<SimConfig, 'event' | 'purchaseLimit'>>): Conditions {
+  const all: readonly Effects[] = [WEATHERS[weather], SEASONS[season], EVENTS[event]];
   const product = (pick: (effects: Effects) => number | undefined): number =>
-    both.reduce((total, effects) => total * (pick(effects) ?? 1), 1);
+    all.reduce((total, effects) => total * (pick(effects) ?? 1), 1);
   const profile = (name: CustomerProfile): number => product((each) => each.profiles?.[name]);
   return {
     arrivals: product((each) => each.arrivals),
@@ -47,8 +53,10 @@ export function conditionsFor({
     hurry: product((each) => each.hurry),
     theft: product((each) => each.theft),
     lorryGap: product((each) => each.lorryGap),
-    reluctance: both.reduce((sum, each) => sum + (each.reluctance ?? 0), 0),
-    wetFloor: both.some((each) => each.wetFloor),
+    reluctance: all.reduce((sum, each) => sum + (each.reluctance ?? 0), 0),
+    panic: event === StoreEvent.PanicBuying,
+    rationed: purchaseLimit,
+    wetFloor: all.some((each) => each.wetFloor),
     profiles: {
       [CustomerProfile.Lunch]: profile(CustomerProfile.Lunch),
       [CustomerProfile.Regular]: profile(CustomerProfile.Regular),

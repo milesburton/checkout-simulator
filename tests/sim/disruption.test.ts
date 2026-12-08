@@ -8,6 +8,7 @@ import {
   CheckoutPhase,
   CustomerState,
   GuardianState,
+  GuardianJob,
   HelpReason,
   PoliceState,
   SecurityState,
@@ -140,9 +141,12 @@ describe('receipt barrier', () => {
 
   it('adds to the time self-checkout customers spend in the store', () => {
     const selfTrip = (receiptGate: boolean): number => {
-      const store = new Store({ receiptGate, guardians: 3 });
-      store.advance(3600);
-      const trips = store.departures.filter((each) => each.servedBy === CheckoutKind.Self);
+      // Several runs, because what else happens in any one of them matters more than the barrier.
+      const trips = [1, 2, 3, 4, 5, 6].flatMap((seed) => {
+        const store = new Store({ receiptGate, guardians: 3, customersPerMinute: 6, seed });
+        store.advance(3600);
+        return store.departures.filter((each) => each.servedBy === CheckoutKind.Self);
+      });
       return trips.reduce((sum, each) => sum + each.timeInStore, 0) / trips.length;
     };
     expect(selfTrip(true)).toBeGreaterThan(selfTrip(false));
@@ -206,6 +210,43 @@ describe('theft', () => {
       }
     });
     expect(seen).toBe(true);
+  });
+});
+
+describe('guardians', () => {
+  it('always have something to do between call-outs', () => {
+    const jobs = new Set<GuardianJob>();
+    const still = new Map<number, number>();
+    watch({ guardians: 4, customersPerMinute: 6 }, 3600, ({ guardians }) => {
+      for (const { id, state, job, isSettled } of guardians) {
+        if (state === GuardianState.Patrolling) jobs.add(job);
+        const idle = state === GuardianState.Patrolling && job === GuardianJob.Walking && isSettled;
+        still.set(id, idle ? (still.get(id) ?? 0) + 1 : 0);
+        expect(still.get(id)).toBeLessThan(15);
+      }
+    });
+    expect(jobs).toEqual(new Set(Object.values(GuardianJob)));
+  });
+});
+
+describe('police at a self-checkout', () => {
+  it('keep the machine locked, then let the suspect go, and put other shoppers off', () => {
+    let questioned = false;
+    const config = { selfCheckoutRatio: 1, guardians: 4, customersPerMinute: 10, seed: 3 };
+    const store = watch(config, 14000, ({ police, checkouts }) => {
+      if (police?.state !== PoliceState.Questioning) return;
+      const lane = checkouts.find(
+        ({ current }) => current && current.position === police.matter?.position,
+      );
+      if (!lane) return;
+      questioned = true;
+      expect(lane.help?.reason).toBe(HelpReason.Suspicion);
+    });
+    expect(questioned).toBe(true);
+    const { security } = store.getStats();
+    expect(security.policeAtCheckout).toBeGreaterThan(0);
+    expect(security.scaredOff + security.cutShort).toBeGreaterThan(0);
+    expect(security.lostToAlarm).toBeGreaterThan(0);
   });
 });
 

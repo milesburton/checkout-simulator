@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LANE_COUNT, WAREHOUSE } from '../../src/data';
 import { conditionsFor } from '../../src/sim/conditions';
+import { Customer } from '../../src/sim/Customer';
 import { Store } from '../../src/sim/Store';
 import {
   Category,
@@ -10,6 +11,7 @@ import {
   GuardianState,
   PalletLoad,
   Season,
+  StoreEvent,
   VehicleKind,
   WarehouseState,
   Weather,
@@ -187,6 +189,25 @@ describe('outside', () => {
     expect(walkers.length).toBeLessThan(30);
   });
 
+  it('lets nobody in who is still parking', () => {
+    const store = new Store({ customersPerMinute: 15 });
+    store.events.on('customerEntered', ({ id }) => {
+      const car = store.carPark.vehicles.find((each) => each.owner === id);
+      if (car) expect(car.legs).toHaveLength(0);
+    });
+    store.advance(1800);
+    expect(store.getStats().traffic.parked).toBeGreaterThan(50);
+  });
+
+  it('holds customers up, and loses some, when too many drive here at once', () => {
+    const quiet = run({ customersPerMinute: 5 }).traffic;
+    const busy = run({ customersPerMinute: 25 }).traffic;
+    expect(quiet.turnedAway).toBe(0);
+    expect(quiet.avgDelaySeconds).toBeLessThan(10);
+    expect(busy.turnedAway).toBeGreaterThan(20);
+    expect(busy.avgDelaySeconds).toBeGreaterThan(30);
+  });
+
   it('holds traffic up behind a bus', () => {
     const store = new Store({ customersPerMinute: 15 });
     let stuck = 0;
@@ -236,16 +257,55 @@ describe('pace', () => {
   });
 });
 
+describe('panic buying', () => {
+  const event = StoreEvent.PanicBuying;
+  /** Average minutes of the first hour for which there is no toilet roll. */
+  const minutesWithout = (config: Partial<SimConfig>): number => {
+    const seeds = [1, 2, 3, 4];
+    let minutes = 0;
+    for (const seed of seeds) {
+      const store = new Store({ guardians: 3, seed, ...config });
+      for (let i = 0; i < 60; i++) {
+        store.advance(60);
+        if (store.getStats().toiletRollFill < 0.02) minutes++;
+      }
+    }
+    return minutes / seeds.length;
+  };
+
+  it('clears the toilet roll, less so with a limit', () => {
+    const panic = minutesWithout({ event });
+    expect(minutesWithout({})).toBe(0);
+    expect(panic).toBeGreaterThan(10);
+    expect(minutesWithout({ event, purchaseLimit: true })).toBeLessThan(panic);
+  });
+
+  it('feeds on empty shelves', () => {
+    const { map } = new Store();
+    const conditions = conditionsFor({ weather: Weather.Fine, season: Season.Normal, event });
+    const packs = (scarcity: number): number => {
+      let total = 0;
+      for (let id = 1; id <= 300; id++) {
+        const options = { id, seed: 1, map, enteredAt: 0, conditions, scarcity };
+        const { basket } = new Customer(options);
+        total += basket.filter((item) => item.category === Category.ToiletRoll).length;
+      }
+      return total;
+    };
+    expect(packs(1)).toBeGreaterThan(packs(0) * 1.5);
+  });
+});
+
 describe('weather and season', () => {
   it('change nothing on a fine, ordinary day', () => {
-    const { profiles, demand, reluctance, wetFloor, ...rest } = conditionsFor({
+    const { profiles, demand, reluctance, wetFloor, panic, rationed, ...rest } = conditionsFor({
       weather: Weather.Fine,
       season: Season.Normal,
     });
     const all = [...Object.values(rest), ...Object.values(profiles), ...Object.values(demand)];
     expect(new Set(all)).toEqual(new Set([1]));
     expect(reluctance).toBe(0);
-    expect(wetFloor).toBe(false);
+    expect([wetFloor, panic, rationed]).toEqual([false, false, false]);
   });
 
   it('combine', () => {
@@ -259,7 +319,9 @@ describe('weather and season', () => {
   it('make Christmas busier, with more going wrong at the self-checkouts', () => {
     const normal = run({ guardians: 3 });
     const christmas = run({ guardians: 3, season: Season.Christmas });
-    expect(christmas.totalCustomers).toBeGreaterThan(normal.totalCustomers * 1.1);
+    expect(christmas.totalCustomers + christmas.traffic.turnedAway).toBeGreaterThan(
+      normal.totalCustomers + normal.traffic.turnedAway * 1.1,
+    );
     const callsPerCustomer = ({ interventions, lanes }: StoreStats): number =>
       interventions / lanes.self.served;
     expect(callsPerCustomer(christmas)).toBeGreaterThan(callsPerCustomer(normal) * 1.3);

@@ -2,6 +2,7 @@ import { SHOP_WIDTH, STOCK, TILE_SIZE as S } from '../data';
 import { Category, TileType } from '../sim/types';
 import { LAYOUT } from '../tileMap';
 import type { Tile, TileMap } from '../tileMap';
+import type { Point } from '../sim/types';
 import { project } from '../utils';
 import { box, onFront, onSide, onTop, polygon } from './iso';
 import { FONT, circle, ellipse, line, noise, pick, rect } from './paint';
@@ -140,7 +141,7 @@ function isInnerWall(map: TileMap, { x, y, type }: Tile): boolean {
 function drawFixture(ctx: Ctx, map: TileMap, tile: Tile, level: number): void {
   switch (tile.type) {
     case TileType.Shelf:
-      if (tile.category) drawShelf(ctx, tile, tile.category, level);
+      if (tile.category) drawShelf(ctx, map, tile, tile.category, level);
       break;
     case TileType.MannedCheckout:
       drawMannedCheckout(ctx, tile);
@@ -295,6 +296,7 @@ const PACKS: Readonly<Record<Category, readonly string[]>> = {
     '#f2d04a',
     '#2e5f9e',
   ],
+  [Category.ToiletRoll]: ['#ffffff', '#f1f4f8', '#dfe9f4', '#f7e9ef', '#8fb8dc'],
   [Category.Dairy]: ['#f7f7f2', '#e8eef5', '#3f78b5', '#4a9a5a', '#f1dc8c', '#f5f1e2', '#c9423c'],
   [Category.Chilled]: ['#c96a5a', '#e8b9a4', '#5c8a4a', '#f0e6d0', '#a8372f', '#d99a4a', '#3d4f5a'],
   [Category.Frozen]: ['#2f6fae', '#e8f1f6', '#3f9a5a', '#c43f3a', '#f0b63c', '#6fb7d8'],
@@ -307,7 +309,7 @@ const WOODEN: ReadonlySet<Category> = new Set([Category.Bakery, Category.Alcohol
 /** Whether a given item is still on the shelf. Each one always sells at the same point. */
 type InStock = (item: number) => boolean;
 
-function drawShelf(ctx: Ctx, tile: Tile, category: Category, level: number): void {
+function drawShelf(ctx: Ctx, map: TileMap, tile: Tile, category: Category, level: number): void {
   const { x, y, facing } = tile;
   const inStock: InStock = (item) => noise(x * 64 + item, y, 77) < level;
   if (category === Category.Produce) {
@@ -315,7 +317,10 @@ function drawShelf(ctx: Ctx, tile: Tile, category: Category, level: number): voi
     return;
   }
   if (category === Category.Frozen) {
-    drawFreezer(ctx, x, y, inStock);
+    // Uprights would hide whatever stood behind them, so freezers in the middle are chests.
+    const isIsland = [x - 1, x + 1].some((side) => map.at(side, y).category === Category.Frozen);
+    if (facing?.x === 1 && !isIsland) drawUprightFreezer(ctx, tile, inStock);
+    else drawChestFreezer(ctx, tile, map.at(x, y + 1).category !== Category.Frozen, inStock);
     return;
   }
   const againstWall = facing?.y === 1 || (category === Category.FoodToGo && x === 1);
@@ -537,27 +542,152 @@ function drawMilkRow(ctx: Ctx, x: number, top: number, step: number, inStock: In
   }
 }
 
-function drawFreezer(ctx: Ctx, x: number, y: number, inStock: InStock): void {
-  const height = 15;
-  box(ctx, 0, 0, 0, 1, 1, height, '#dde3e6');
-  onTop(ctx, 0, 0, height, () => {
-    rect(ctx, 2, 0, S - 4, S, '#39515f');
-    for (let row = 0; row < 3; row++) {
-      for (let col = 0; col < 3; col++) {
-        if (!inStock(row * 3 + col)) continue;
-        const colour = pick(PACKS[Category.Frozen], noise(x * 3 + col, y * 3 + row));
-        rect(ctx, 3 + col * 9, 1 + row * 10.5, 8, 9.5, colour, 1);
-        rect(ctx, 4.2 + col * 9, 3 + row * 10.5, 5.6, 2.8, 'rgba(255, 255, 255, 0.6)');
-      }
+/** Chest freezer, open at the top: you look down past the rim at the packs inside. */
+function drawChestFreezer(ctx: Ctx, tile: Tile, isEnd: boolean, inStock: InStock): void {
+  const { x, y } = tile;
+  const height = 19;
+  const floor = 6;
+  const rim = 0.1;
+  const back = isEnd ? 1 - rim : 1;
+  box(ctx, 0, 0, 0, 1, 1, height, '#e3e9ec');
+  // The far inside wall, the floor, and the shadow that the near wall casts on it.
+  const inside = (px: number, py: number, z: number): Point => project(px, py, z);
+  ctx.save();
+  ctx.beginPath();
+  [
+    inside(rim, 0, height),
+    inside(1 - rim, 0, height),
+    inside(1 - rim, back, height),
+    inside(rim, back, height),
+  ].forEach((point, i) => (i ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y)));
+  ctx.clip();
+  polygon(
+    ctx,
+    [inside(0, 0, floor), inside(1, 0, floor), inside(1, 1, floor), inside(0, 1, floor)],
+    '#2b4654',
+  );
+  polygon(
+    ctx,
+    [inside(rim, 0, height), inside(rim, 1, height), inside(rim, 1, floor), inside(rim, 0, floor)],
+    '#a9c8d6',
+  );
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 3; col++) {
+      if (!inStock(row * 3 + col)) continue;
+      const colour = pick(PACKS[Category.Frozen], noise(x * 3 + (col >> 1), y * 3 + row));
+      const tall = 5 + noise(x * 3 + col, y * 3 + row, 14) * 5.5;
+      const px = rim + 0.03 + col * 0.26;
+      const py = 0.03 + row * 0.325;
+      box(ctx, px, py, floor, 0.23, 0.28, tall, colour);
+      onTop(ctx, px, py, floor + tall, () => rect(ctx, 1.4, 2, 4.6, 3, 'rgba(255,255,255,0.65)'));
     }
-    // Frosted glass lid with a reflection.
-    rect(ctx, 2, 0, S - 4, S, 'rgba(195, 232, 247, 0.3)');
-    line(ctx, [5, S, 19, 0], 'rgba(255, 255, 255, 0.5)', 3);
-    rect(ctx, 2, S - 1.5, S - 4, 1.5, '#eef2f3');
-  });
+  }
+  // Cold mist lying over the stock.
+  polygon(
+    ctx,
+    [inside(0, 0, 13), inside(1, 0, 13), inside(1, 1, 13), inside(0, 1, 13)],
+    'rgba(215, 240, 250, 0.16)',
+  );
+  ctx.restore();
+
+  // A curved glass lid on a frame, slid half open on every other unit.
+  const glassFrom = y % 2 === 0 ? 0 : 0.5;
+  const arch = [0, 0.25, 0.5, 0.75, 1].map((t) => ({
+    across: rim + t * (1 - rim * 2),
+    z: height + 1 + Math.sin(t * Math.PI) * 4.5,
+  }));
+  for (let i = 0; i < arch.length - 1; i++) {
+    const [a, b] = [arch[i], arch[i + 1]];
+    polygon(
+      ctx,
+      [
+        project(a.across, glassFrom, a.z),
+        project(b.across, glassFrom, b.z),
+        project(b.across, 1, b.z),
+        project(a.across, 1, a.z),
+      ],
+      i === 1 ? 'rgba(255, 255, 255, 0.42)' : 'rgba(190, 228, 244, 0.22)',
+    );
+  }
+  for (const end of [glassFrom, 1]) {
+    const frame = arch.flatMap(({ across, z }) => {
+      const point = project(across, end, z);
+      return [point.x, point.y];
+    });
+    line(ctx, frame, '#6f8089', 1.1);
+  }
+  for (const across of [rim, 1 - rim]) {
+    const from = project(across, 0, height + 0.6);
+    const to = project(across, 1, height + 0.6);
+    line(ctx, [from.x, from.y, to.x, to.y], '#f7fafb', 1.6);
+  }
   onSide(ctx, 1, 1, height, () => {
-    rect(ctx, 0, 2, S, 1.6, '#3b86c4');
-    for (let i = 3; i < S; i += 4) rect(ctx, i, height - 4, 2.4, 2, '#8b979d');
+    rect(ctx, 0, 2, S, 2.6, '#2f7fc0');
+    rect(ctx, 0, 6, S, height - 12, 'rgba(255, 255, 255, 0.18)');
+    rect(ctx, 0, height - 4.5, S, 4.5, '#4c5960');
+    for (let i = 2; i < S; i += 4) rect(ctx, i, height - 3.5, 2.4, 2, '#20282c');
+  });
+  if (!isEnd) return;
+  onFront(ctx, 0, 1, height, () => {
+    rect(ctx, 0, 2, S, 2.6, '#2f7fc0');
+    rect(ctx, 5, 7.5, S - 10, 5, '#cfe6f2', 1);
+    rect(ctx, 0, height - 4.5, S, 4.5, '#4c5960');
+  });
+}
+
+/** Tall freezer with a glass door: lit shelves set back behind the frame. */
+function drawUprightFreezer(ctx: Ctx, { x, y }: Tile, inStock: InStock): void {
+  const height = 36;
+  const setBack = 0.2;
+  box(ctx, 0, 0, 0, 1, 1, height, '#dfe5e8');
+  const doorTop = height - 6;
+  ctx.save();
+  // Everything inside is seen through the doorway.
+  ctx.beginPath();
+  [
+    project(1, 0.94, doorTop),
+    project(1, 0.06, doorTop),
+    project(1, 0.06, 4),
+    project(1, 0.94, 4),
+  ].forEach((point, i) => (i ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y)));
+  ctx.clip();
+  onSide(ctx, 1 - setBack, 1.3, height + 8, () => rect(ctx, -S, 0, S * 3, height + 16, '#9fc6d8'));
+  for (let shelf = 0; shelf < 3; shelf++) {
+    const z = 4.5 + shelf * 8.6;
+    box(ctx, 1 - setBack, -0.2, z - 1, setBack, 1.4, 1, '#f3f8fa');
+    for (let i = 0; i < 4; i++) {
+      if (!inStock(shelf * 4 + i)) continue;
+      const product = noise(x * 4 + (i >> 1), y * 4 + shelf, 15);
+      const colour = pick(PACKS[Category.Frozen], product);
+      const py = 0.06 + i * 0.225;
+      box(ctx, 1 - setBack + 0.02, py, z, 0.13, 0.19, 4.6 + product * 2.2, colour);
+    }
+  }
+  ctx.restore();
+  onSide(ctx, 1, 1, height, () => {
+    // Illuminated sign, door frame, handle, and the reflection on the glass.
+    rect(ctx, 0, 0, S, 5, '#2f7fc0');
+    rect(ctx, 3, 1.6, S - 6, 1.8, '#d8f0ff', 0.8);
+    rect(ctx, 0, 5, 2, height - 8, '#57666e');
+    rect(ctx, S - 2, 5, 2, height - 8, '#57666e');
+    rect(ctx, 2, 6, S - 4, height - 10, 'rgba(205, 236, 250, 0.16)');
+    polygon(
+      ctx,
+      [
+        { x: 9, y: 6 },
+        { x: 15, y: 6 },
+        { x: 8, y: height - 4 },
+        { x: 2, y: height - 4 },
+      ],
+      'rgba(255, 255, 255, 0.24)',
+    );
+    rect(ctx, S - 5, 14, 1.5, 10, '#f5f8f9', 0.7);
+    rect(ctx, 0, height - 4, S, 4, '#3d484e');
+  });
+  // Vent and motor housing on the roof.
+  box(ctx, 0.2, 0.12, height, 0.5, 0.76, 3, '#b9c3c8');
+  onTop(ctx, 0.2, 0.12, height + 3, () => {
+    for (let i = 3; i < 22; i += 4) rect(ctx, 2, i, 12, 1.6, '#6f7c83');
   });
 }
 

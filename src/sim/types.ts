@@ -52,6 +52,7 @@ export enum Category {
   Grocery = 'Grocery',
   Frozen = 'Frozen',
   Household = 'Household',
+  ToiletRoll = 'Toilet roll',
   Snacks = 'Snacks',
   Alcohol = 'Alcohol',
 }
@@ -154,6 +155,14 @@ export enum HelpReason {
   Suspicion = 'suspected theft',
 }
 
+/** What guardians do when nobody has called for them. */
+export enum GuardianJob {
+  Walking = 'Checking on people',
+  Cleaning = 'Cleaning a self-checkout',
+  Helping = 'Helping somebody find something',
+  Tidying = 'Tidying a shelf',
+}
+
 export enum GuardianState {
   Patrolling = 'Patrolling',
   Responding = 'Responding',
@@ -203,7 +212,12 @@ export enum Season {
   Christmas = 'Christmas',
 }
 
-/** What a kind of weather or a season changes. Anything left out stays as it is. */
+export enum StoreEvent {
+  None = 'None',
+  PanicBuying = 'Panic buying (Covid-19)',
+}
+
+/** What a kind of weather, a season or an event changes. Anything left out stays as it is. */
 export interface Effects {
   arrivals?: number;
   basketSize?: number;
@@ -286,6 +300,9 @@ export interface SimConfig {
   lorriesPerHour: number;
   weather: Weather;
   season: Season;
+  event: StoreEvent;
+  /** Whether hoarded products are rationed. */
+  purchaseLimit: boolean;
   /** Length of the run in simulated minutes. */
   durationMinutes: number;
   /** The same seed always produces the same arrivals and baskets. */
@@ -335,6 +352,31 @@ export interface SecurityStats {
   wronglySuspected: number;
   /** Times the police have come and taken somebody away. */
   policeVisits: number;
+  /** Self-checkout customers whom the police came to question. */
+  policeAtCheckout: number;
+  /** Shoppers who saw the police and walked out, or bought less than they meant to. */
+  scaredOff: number;
+  cutShort: number;
+  /** Retail value of what those two groups did not buy. */
+  lostToAlarm: number;
+}
+
+export interface TrafficStats {
+  /** Drivers who have parked, and the average seconds they were held up on the way. */
+  parked: number;
+  avgDelaySeconds: number;
+  /** Drivers waiting for a space now, and those who gave up. */
+  waiting: number;
+  turnedAway: number;
+}
+
+/** Hourly pay so far, by kind of work. Adds up to totalLaborCost. */
+export interface WageStats {
+  tills: number;
+  shopFloor: number;
+  guardians: number;
+  security: number;
+  warehouse: number;
 }
 
 export interface DeliveryStats {
@@ -395,6 +437,10 @@ export interface StoreStats {
   /** Retail value of items customers wanted but could not find. */
   missedSales: number;
   staff: StaffStats;
+  wages: WageStats;
+  traffic: TrafficStats;
+  /** Share of the toilet roll shelves that is stocked, 0 to 1. */
+  toiletRollFill: number;
   security: SecurityStats;
   deliveries: DeliveryStats;
   tempers: TemperStats;

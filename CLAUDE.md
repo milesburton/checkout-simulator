@@ -1,6 +1,6 @@
-# Checkout Shift
+# Checkout Simulator
 
-A browser simulation of what self-checkouts do to a supermarket. `README.md` says what it models.
+A browser simulation of supermarket customer flow. `README.md` says what it models.
 
 ## Stack and commands
 
@@ -11,7 +11,8 @@ npm ci
 npm run dev
 npm run lint
 npm run typecheck
-npm test
+npm run test:coverage
+npm run test:e2e
 npm run build
 ```
 
@@ -20,7 +21,9 @@ npm run build
 - `src/sim` never touches the DOM and is deterministic: fixed 0.1 s ticks, seeded generators, no
   `Math.random()`. Give a new source of chance its own generator, so that the same customers still
   arrive when a setting changes.
-- `CarPark` (everything outside) must never affect what happens inside the store.
+- `CarPark` (everything outside) decides when people reach the door, and whether they do. Nobody is in
+  the store before that.
+- One seed is noisy. Compare settings over several seeds, in tests as well.
 - Numbers belong in `src/data.ts`. They are illustrative assumptions: never present them as retailer
   data.
 - After a visual change, run the app and look at a screenshot.

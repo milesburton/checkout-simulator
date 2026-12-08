@@ -1,4 +1,15 @@
-import { ANGER, CATALOG, ECONOMICS, ERRORS, PACE, PROFILES, SHOP_WIDTH, THEFT } from '../data';
+import {
+  ALARM,
+  ANGER,
+  CATALOG,
+  ECONOMICS,
+  ERRORS,
+  PACE,
+  PANIC,
+  PROFILES,
+  SHOP_WIDTH,
+  THEFT,
+} from '../data';
 import { LAYOUT } from '../tileMap';
 import type { Tile, TileMap } from '../tileMap';
 import {
@@ -53,6 +64,10 @@ export interface CustomerOptions {
   profile?: CustomerProfile;
   /** Leave out for fine weather at a normal time of year. */
   conditions?: Conditions;
+  /** How empty the toilet roll shelves are, 0 to 1. Only matters while people are panicking. */
+  scarcity?: number;
+  /** Seconds they were stuck in traffic or looking for a space. */
+  delay?: number;
 }
 
 const ORDINARY = conditionsFor({ weather: Weather.Fine, season: Season.Normal });
@@ -135,6 +150,8 @@ export class Customer {
 
   /** Separate, so that tempers do not change what else happens to somebody. */
   private readonly temperRng: Rng;
+  /** Likewise for hoarding, and for whatever happens when the police turn up. */
+  private readonly nervesRng: Rng;
   private readonly limit: number;
   private path: Point[] = [];
   private readonly stops: Stop[];
@@ -144,15 +161,28 @@ export class Customer {
   private dwellLeft = 0;
   private leftAt: number | null = null;
 
-  constructor({ id, seed, map, enteredAt, profile, conditions = ORDINARY }: CustomerOptions) {
+  constructor({
+    id,
+    seed,
+    map,
+    enteredAt,
+    profile,
+    conditions = ORDINARY,
+    scarcity = 0,
+    delay = 0,
+  }: CustomerOptions) {
     this.conditions = conditions;
     this.id = id;
     this.enteredAt = enteredAt;
     this.rng = customerRng(seed, id);
     this.temperRng = customerRng(~seed, id);
+    this.nervesRng = customerRng(seed ^ 0x3c6ef372, id);
+    this.irritation = delay * ANGER.perSecondInTraffic;
     this.limit = randomRange(this.temperRng, ...ANGER.limit) * conditions.tolerance;
     this.profile = profile ?? pickProfile(this.rng, conditions);
     this.basket = fillBasket(this.rng, this.profile, conditions);
+    if (conditions.panic) this.joinPanic(scarcity);
+    if (conditions.rationed) this.ration();
     this.usualSpeed = randomRange(this.rng, ...PROFILES[this.profile].speed) * conditions.hurry;
     this.patience = randomRange(this.rng, ...PROFILES[this.profile].patience);
     this.stops = this.planStops(map);
@@ -184,11 +214,10 @@ export class Customer {
   }
 
   update(dt: number, world: CustomerWorld): void {
-    const arrived = followPath(
-      this.position,
-      this.path,
-      this.speed * world.speedAt(this.position) * dt,
-    );
+    // Most people are standing still, so this saves a lot of work.
+    const arrived =
+      this.path.length === 0 ||
+      followPath(this.position, this.path, this.speed * world.speedAt(this.position) * dt);
     this.rowing = Math.max(0, this.rowing - dt);
     switch (this.state) {
       case CustomerState.WalkingToShelf:
@@ -256,6 +285,41 @@ export class Customer {
     this.angry = true;
     this.rowing = randomRange(this.temperRng, ...ANGER.row);
     return { seconds: this.rowing, upsetsStaff: this.temperRng() < ANGER.staffUpset };
+  }
+
+  /** A member of staff pointed them to what they were looking for. */
+  shownTheWay(): void {
+    if (this.state === CustomerState.Browsing) this.dwellLeft = Math.min(this.dwellLeft, 5);
+  }
+
+  /** Whether the police are called about them, having been stopped at a self-checkout. */
+  needsPolice(): boolean {
+    return this.nervesRng() < (this.wasGuilty ? THEFT.policeIfGuilty : THEFT.policeIfInnocent);
+  }
+
+  /**
+   * Sees the police at work. Some walk straight out, and some skip the rest of their list. Returns
+   * the retail value of what they now will not buy. Anybody already paying carries on.
+   */
+  takeFright(map: TileMap): { left: boolean; lost: number } | null {
+    const shopping =
+      this.state === CustomerState.WalkingToShelf || this.state === CustomerState.Browsing;
+    const finished =
+      this.state === CustomerState.WalkingToCheckout || this.state === CustomerState.Queuing;
+    if (!shopping && !finished) return null;
+    const value = (items: readonly CatalogItem[]): number =>
+      items.reduce((sum, item) => sum + item.price, 0);
+    const roll = this.nervesRng();
+    if (roll < ALARM.walkOut) {
+      this.checkout?.removeFromQueue(this);
+      this.abandoned = true;
+      this.leave(map);
+      return { left: true, lost: value(this.basket) };
+    }
+    if (!shopping || this.stops.length < 2 || roll > ALARM.walkOut + ALARM.cutShort) return null;
+    const skipped = this.stops.splice(1).flatMap((stop) => stop.items);
+    for (const item of skipped) this.basket.splice(this.basket.indexOf(item), 1);
+    return { left: false, lost: value(skipped) };
   }
 
   /** Decides what happens when the next item goes over the scanner. */
@@ -329,6 +393,39 @@ export class Customer {
       servedBy: this.abandoned ? null : (this.checkout?.kind ?? null),
       abandoned: this.abandoned,
     };
+  }
+
+  /** Buys far more than they need, and more still if the shelves already look bare. */
+  private joinPanic(scarcity: number): void {
+    const [calm, frantic] = PANIC.joinIn;
+    const grabs = (chance: number): boolean => this.nervesRng() < chance;
+    const joins = grabs(calm + (frantic - calm) * scarcity);
+    for (const [category, most] of Object.entries(PANIC.hoarded)) {
+      const wanted = this.basket.find((item) => item.category === category);
+      const item =
+        wanted ??
+        (joins && category === Category.ToiletRoll
+          ? CATALOG.find((each) => each.category === category)
+          : undefined);
+      if (!item) continue;
+      const extra = randomInt(
+        this.nervesRng,
+        1,
+        Math.max(1, Math.round(most * (0.5 + scarcity / 2))),
+      );
+      for (let i = 0; i < extra; i++) this.basket.push(item);
+    }
+  }
+
+  private ration(): void {
+    const had = new Map<string, number>();
+    const allowed = this.basket.filter((item) => {
+      if (!(item.category in PANIC.hoarded)) return true;
+      const count = (had.get(item.id) ?? 0) + 1;
+      had.set(item.id, count);
+      return count <= PANIC.limit;
+    });
+    this.basket.splice(0, this.basket.length, ...allowed);
   }
 
   /** One stop per category in the basket, visited from left to right. */

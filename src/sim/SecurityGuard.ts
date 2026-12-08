@@ -27,6 +27,10 @@ export class SecurityGuard {
   thief: Thief | null = null;
   suspect: HelpRequest | null = null;
 
+  get isSettled(): boolean {
+    return this.path.length === 0;
+  }
+
   private path: Point[] = [];
   private timer = 0;
 
@@ -109,7 +113,7 @@ export class SecurityGuard {
     this.thief = null;
     this.suspect = null;
     this.path = [];
-    this.timer = 5;
+    this.timer = 2;
   }
 
   private patrol(map: TileMap): void {
@@ -119,8 +123,10 @@ export class SecurityGuard {
       { x: exit.x, y: exit.y - 2 },
       { x: randomInt(this.rng, 10, SHOP_WIDTH - 4), y: stagingY - 1 },
       { x: randomInt(this.rng, 10, SHOP_WIDTH - 4), y: 2 },
+      { x: randomInt(this.rng, 10, SHOP_WIDTH - 4), y: 9 },
     ]);
     this.path = map.findPath(this.position, target) ?? [];
-    this.timer = randomRange(this.rng, 10, 40);
+    // Long enough to look round and report in on the radio.
+    this.timer = randomRange(this.rng, 4, 10);
   }
 }
