@@ -1,0 +1,416 @@
+/** Shared interfaces and enums. No runtime logic beyond the enums themselves. */
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface Viewport {
+  width: number;
+  height: number;
+}
+
+/** The camera looks at a world-pixel position, which is drawn at the viewport centre. */
+export interface Camera extends Point {
+  zoom: number;
+}
+
+export enum TileType {
+  Floor = 'floor',
+  Aisle = 'aisle',
+  Shelf = 'shelf',
+  SelfCheckout = 'self-checkout',
+  MannedCheckout = 'manned-checkout',
+  Entrance = 'entrance',
+  Exit = 'exit',
+  GuardianPost = 'guardian-post',
+  Wall = 'wall',
+  /** Low railing around the checkouts. */
+  Barrier = 'barrier',
+  /** Customer service desk, filling space that self-checkouts free up. */
+  Kiosk = 'kiosk',
+  /** Barrier that opens when a receipt is scanned. */
+  ReceiptGate = 'receipt-gate',
+  StockRack = 'stock-rack',
+  Table = 'table',
+  Seat = 'seat',
+  ServingCounter = 'serving-counter',
+  /** Counter where couriers pick up delivery orders. */
+  CollectionPoint = 'collection-point',
+  /** Opening in the stockroom wall that lorries back up to. */
+  DockDoor = 'dock-door',
+  /** Walk-in freezer behind the scenes. */
+  ColdStore = 'cold-store',
+}
+
+export enum Category {
+  FoodToGo = 'Food to go',
+  Produce = 'Produce',
+  Bakery = 'Bakery',
+  Dairy = 'Dairy',
+  Chilled = 'Chilled',
+  Grocery = 'Grocery',
+  Frozen = 'Frozen',
+  Household = 'Household',
+  Snacks = 'Snacks',
+  Alcohol = 'Alcohol',
+}
+
+export interface CatalogItem {
+  id: string;
+  name: string;
+  category: Category;
+  /** Retail price in pounds. */
+  price: number;
+  ageRestricted: boolean;
+  /** For lunch items: where to find them in a store without a food-to-go area. */
+  elsewhere?: Category;
+}
+
+export enum CustomerProfile {
+  Lunch = 'Lunch',
+  Regular = 'Regular',
+  Bulk = 'Bulk',
+  Alcohol = 'Alcohol',
+}
+
+export interface ProfileSpec {
+  /** Relative share of arrivals. */
+  weight: number;
+  minItems: number;
+  maxItems: number;
+  /** Chance that the basket contains at least one age-restricted item. */
+  alcoholChance: number;
+  /** Categories this profile shops from (alcohol is handled separately). */
+  categories: readonly Category[];
+  /** Seconds in a queue before giving up and leaving without buying. */
+  patience: readonly [number, number];
+  /** Walking speed in an empty aisle, in tiles (about metres) per second. */
+  speed: readonly [number, number];
+  /** Seconds spent choosing each item. */
+  dwellPerItem: readonly [number, number];
+  /** Extra seconds of waiting this profile would accept to avoid a self-checkout. */
+  selfCheckoutReluctance: number;
+}
+
+export enum CustomerState {
+  WalkingToShelf = 'Walking to shelf',
+  Browsing = 'Browsing',
+  WalkingToCheckout = 'Heading to checkouts',
+  Queuing = 'Queuing',
+  Scanning = 'Scanning',
+  AwaitingHelp = 'Waiting for help',
+  Paying = 'Paying',
+  AtGate = 'Scanning receipt to get out',
+  Leaving = 'Leaving',
+  Gone = 'Gone',
+}
+
+export enum CheckoutKind {
+  Self = 'self',
+  Manned = 'manned',
+}
+
+/** Where everything belonging to one checkout is, in tile coordinates. */
+export interface LaneSpot {
+  kind: CheckoutKind;
+  /** The till or the self-service machine. */
+  machine: Point;
+  /** Where the customer being served stands. */
+  stand: Point;
+  /** Where a guardian stands to help. */
+  assist: Point;
+  /** Steps from the head of the queue to `stand`. */
+  approach: Point[];
+  /** Manned lanes: where the cashier works, and the walkable tile they leave by. */
+  till?: Point;
+  staffDoor?: Point;
+  /** Waiting positions, nearest first. Self-checkouts all share the same array. */
+  queue: Point[];
+}
+
+export enum CheckoutPhase {
+  Idle = 'idle',
+  Scanning = 'scanning',
+  Help = 'help',
+  Paying = 'paying',
+}
+
+export enum ScanOutcome {
+  Ok = 'ok',
+  /** Bagging-area error: the lane locks until somebody clears it. */
+  MisBag = 'mis-bag',
+  /** Item not scanned, but the machine noticed. The lane locks; the item is then paid for. */
+  ForgottenCaught = 'forgotten-scan-caught',
+  /** Item not scanned and nobody noticed. This is shrinkage. */
+  ForgottenMissed = 'forgotten-scan-missed',
+}
+
+export enum HelpReason {
+  MisBag = 'mis-bag',
+  ForgottenScan = 'forgotten scan',
+  AgeCheck = 'age check',
+  /** Somebody thinks they have not paid for everything. Needs security as well. */
+  Suspicion = 'suspected theft',
+}
+
+export enum GuardianState {
+  Patrolling = 'Patrolling',
+  Responding = 'Responding',
+  Assisting = 'Assisting',
+  Restocking = 'Restocking',
+  HandingOver = 'Sorting out a delivery order',
+  CoolingOff = 'Taking a few minutes after a row',
+}
+
+export enum VehicleKind {
+  Car = 'Car',
+  Moped = 'Moped',
+  Bicycle = 'Bicycle',
+  Taxi = 'Taxi',
+  Bus = 'Bus',
+  Lorry = 'Lorry',
+  Police = 'Police car',
+}
+
+export enum WarehouseState {
+  Idle = 'Between jobs',
+  Unloading = 'Fetching a pallet from the lorry',
+  PuttingAway = 'Putting stock away',
+  Reloading = 'Taking empties back to the lorry',
+  Mopping = 'Mopping up a spill',
+  Cleaning = 'Cleaning',
+  MakingUpCage = 'Making up a cage for the shop floor',
+}
+
+export enum PalletLoad {
+  None,
+  Full,
+  Frozen,
+  Empties,
+}
+
+export enum Weather {
+  Fine = 'Fine',
+  Rain = 'Rain',
+  Snow = 'Snow',
+  Cold = 'Cold',
+  Hot = 'Hot',
+}
+
+export enum Season {
+  Normal = 'Normal',
+  Christmas = 'Christmas',
+}
+
+/** What a kind of weather or a season changes. Anything left out stays as it is. */
+export interface Effects {
+  arrivals?: number;
+  basketSize?: number;
+  alcohol?: number;
+  errors?: number;
+  driving?: number;
+  walking?: number;
+  deliveries?: number;
+  tolerance?: number;
+  hurry?: number;
+  theft?: number;
+  lorryGap?: number;
+  reluctance?: number;
+  wetFloor?: boolean;
+  profiles?: Partial<Record<CustomerProfile, number>>;
+  demand?: Partial<Record<Category, number>>;
+}
+
+export enum CourierState {
+  Arriving = 'Heading for the collection point',
+  Waiting = 'Waiting for an order',
+  Leaving = 'Leaving',
+  Gone = 'Gone',
+}
+
+export enum CashierState {
+  OnTill = 'Serving',
+  /** Finishing the queue before leaving the till. */
+  Closing = 'Closing the lane',
+  Restocking = 'Restocking',
+  GoingOnBreak = 'Going on a break',
+  OnBreak = 'On a break',
+  Returning = 'Returning to the till',
+}
+
+export enum SecurityState {
+  Patrolling = 'Patrolling',
+  Pursuing = 'Heading off a thief',
+  Detaining = 'Holding a thief for the police',
+  Attending = 'Dealing with a suspect',
+}
+
+export enum PoliceState {
+  OnTheWay = 'On the way',
+  Entering = 'Attending a theft',
+  Questioning = 'Taking a statement',
+  Leaving = 'Taking a thief away',
+  Gone = 'Gone',
+}
+
+export enum ThiefKind {
+  Shoplifter = 'Shoplifter',
+  TrolleyDash = 'Trolley dash',
+}
+
+export enum ThiefState {
+  Walking = 'Walking',
+  Taking = 'Taking stock',
+  Escaping = 'Making for the door',
+  Detained = 'Caught',
+  Held = 'Waiting for the police',
+  Questioned = 'Being questioned',
+  InCustody = 'Arrested',
+  Gone = 'Gone',
+}
+
+export interface SimConfig {
+  customersPerMinute: number;
+  /** Share of checkout positions that are self-service, 0 to 1. */
+  selfCheckoutRatio: number;
+  guardians: number;
+  /** Sandwiches, drinks and snacks in one place by the door, instead of spread round the store. */
+  foodToGo: boolean;
+  /** Whether self-checkout customers must scan a receipt to get out. */
+  receiptGate: boolean;
+  securityGuards: number;
+  /** Delivery-app orders collected by couriers. */
+  deliveriesPerHour: number;
+  /** Lorries bringing stock to the stockroom. */
+  lorriesPerHour: number;
+  weather: Weather;
+  season: Season;
+  /** Length of the run in simulated minutes. */
+  durationMinutes: number;
+  /** The same seed always produces the same arrivals and baskets. */
+  seed: number;
+}
+
+export interface CustomerMetrics {
+  id: number;
+  profile: CustomerProfile;
+  grossRevenue: number;
+  /** Cashier time spent serving this customer. Excludes idle time. */
+  laborCost: number;
+  /** Guardian time spent helping this customer. Excludes patrol time. */
+  guardianCost: number;
+  /** True if at least one item left the store unpaid. */
+  shrinkage: boolean;
+  /** Cost price of the unpaid items. */
+  shrinkageCost: number;
+  queueSeconds: number;
+  timeInStore: number;
+  servedBy: CheckoutKind | null;
+  abandoned: boolean;
+}
+
+export interface LaneStats {
+  lanes: number;
+  served: number;
+  avgQueueSeconds: number;
+  /** Fraction of elapsed lane time with a customer at the lane, 0 to 1. */
+  utilisation: number;
+}
+
+export interface StaffStats {
+  onTills: number;
+  restocking: number;
+  onBreak: number;
+}
+
+export interface SecurityStats {
+  thieves: number;
+  caught: number;
+  escaped: number;
+  /** Cost price of what escaped thieves took. Included in totalShrinkage. */
+  stolen: number;
+  /** Self-checkout customers stopped on suspicion, and how many of them had done nothing wrong. */
+  suspects: number;
+  wronglySuspected: number;
+  /** Times the police have come and taken somebody away. */
+  policeVisits: number;
+}
+
+export interface DeliveryStats {
+  /** Couriers who have turned up, and what became of them. */
+  couriers: number;
+  collected: number;
+  cancelled: number;
+  waiting: number;
+  /** Seconds, over couriers who have left. */
+  avgWaitSeconds: number;
+  /** Retail value of collected orders. Included in totalRevenue. */
+  revenue: number;
+}
+
+export interface TemperStats {
+  /** Customers who had a row with a member of staff. */
+  rows: number;
+  /** Customers who gave up queuing in a temper. */
+  stormedOut: number;
+  /** Times a member of staff had to walk away after a row. */
+  staffUpset: number;
+}
+
+export interface StoreStats {
+  clockSeconds: number;
+  finished: boolean;
+  totalCustomers: number;
+  customersInStore: number;
+  customersServed: number;
+  customersAbandoned: number;
+  customersQueuing: number;
+  /** Seconds, over customers who have left. */
+  avgTimeInStore: number;
+  /** Seconds, over customers who have left, including those who gave up. */
+  avgQueueSeconds: number;
+  totalRevenue: number;
+  /** Cashiers, guardians and security, for every staffed second including idle time. */
+  totalLaborCost: number;
+  totalGuardianCost: number;
+  totalSecurityCost: number;
+  totalWarehouseCost: number;
+  totalEquipmentCost: number;
+  /** What delivery apps keep of their orders. */
+  totalCommission: number;
+  /** Cost price of goods that left unpaid. */
+  totalShrinkage: number;
+  netProfit: number;
+  interventions: number;
+  /** Share of shelf space that is stocked, 0 to 1. */
+  shelfFill: number;
+  /** Share of the stockroom racks and of the walk-in freezer that is full, 0 to 1. */
+  stockroomFill: number;
+  freezerFill: number;
+  spills: number;
+  spillsMopped: number;
+  /** Lorries that have been unloaded and left. */
+  lorriesUnloaded: number;
+  /** Retail value of items customers wanted but could not find. */
+  missedSales: number;
+  staff: StaffStats;
+  security: SecurityStats;
+  deliveries: DeliveryStats;
+  tempers: TemperStats;
+  lanes: Record<CheckoutKind, LaneStats>;
+}
+
+export interface SimEvents {
+  scan: { lane: number };
+  error: { lane: number; reason: HelpReason };
+  guardianArrival: { guardian: number; lane: number };
+  customerEntered: { id: number; profile: CustomerProfile };
+  customerLeft: CustomerMetrics;
+  /** A customer loses their temper with a member of staff. */
+  row: { customer: number; lane: number };
+  alarm: { thief: number; kind: ThiefKind };
+  /** Something worth telling the viewer about. */
+  notice: { text: string; clock: number };
+  finished: StoreStats;
+}

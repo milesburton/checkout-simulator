@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="A supermarket simulation showing what happens when self-checkouts replace manned lanes."
+    />
+    <title>Checkout Shift</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232f7fd6'/%3E%3Cpath d='M3 4h2l1 6h6l1-4H6' stroke='white' stroke-width='1.5' fill='none'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <aside class="panel">
+      <header class="masthead">
+        <h1>Checkout Shift</h1>
+        <p>What happens when self-checkouts replace manned lanes?</p>
+      </header>
+
+      <section class="clock" aria-label="Simulation clock">
+        <output id="clock">00:00</output>
+        <span id="run-state">Running</span>
+        <progress id="progress" max="1" value="0" aria-label="Run progress"></progress>
+      </section>
+
+      <form id="controls" class="controls">
+        <h2>Store setup</h2>
+        <label for="season">Time of year</label>
+        <select id="season"></select>
+        <label for="weather">Weather</label>
+        <select id="weather"></select>
+
+        <label for="customers-per-minute">Customers per minute</label>
+        <output for="customers-per-minute" id="customers-per-minute-value"></output>
+        <input type="range" id="customers-per-minute" min="1" max="25" step="1" />
+
+        <label for="self-ratio">Self-checkout ratio</label>
+        <output for="self-ratio" id="self-ratio-value"></output>
+        <input type="range" id="self-ratio" min="0" max="1" step="0.0625" />
+
+        <label for="guardians">Guardians</label>
+        <output for="guardians" id="guardians-value"></output>
+        <input type="range" id="guardians" min="0" max="6" step="1" />
+
+        <label for="security">Security guards</label>
+        <output for="security" id="security-value"></output>
+        <input type="range" id="security" min="0" max="4" step="1" />
+
+        <label for="deliveries">App orders per hour</label>
+        <output for="deliveries" id="deliveries-value"></output>
+        <input type="range" id="deliveries" min="0" max="60" step="2" />
+
+        <label for="lorries">Lorries per hour</label>
+        <output for="lorries" id="lorries-value"></output>
+        <input type="range" id="lorries" min="0" max="4" step="1" />
+
+        <label for="duration">Simulation length</label>
+        <output for="duration" id="duration-value"></output>
+        <input type="range" id="duration" min="20" max="240" step="10" />
+
+        <label class="check">
+          <input type="checkbox" id="food-to-go" />
+          Food to go area by the entrance
+        </label>
+
+        <label class="check">
+          <input type="checkbox" id="receipt-gate" />
+          Receipt barrier at self-checkout
+        </label>
+
+        <p id="pending" class="pending" role="status"></p>
+        <div class="buttons">
+          <button type="submit" id="reset" class="primary">Reset</button>
+          <button type="button" id="pause">Pause</button>
+          <button type="button" id="mute" aria-pressed="false">Sound off</button>
+        </div>
+
+        <h2>View</h2>
+        <label for="speed">Speed</label>
+        <output for="speed" id="speed-value"></output>
+        <input type="range" id="speed" min="1" max="120" step="1" />
+        <div class="buttons speeds" role="group" aria-label="Speed presets">
+          <button type="button" data-speed="1">1×</button>
+          <button type="button" data-speed="5">5×</button>
+          <button type="button" data-speed="20">20×</button>
+          <button type="button" data-speed="60">60×</button>
+        </div>
+
+        <label for="zoom">Zoom</label>
+        <output for="zoom" id="zoom-value"></output>
+        <input type="range" id="zoom" min="0.5" max="3" step="0.05" />
+      </form>
+
+      <section aria-labelledby="stats-title">
+        <h2 id="stats-title">Live stats</h2>
+        <dl class="stats">
+          <div class="headline">
+            <dt>Net profit</dt>
+            <dd id="stat-profit"></dd>
+          </div>
+          <div>
+            <dt>Revenue</dt>
+            <dd id="stat-revenue"></dd>
+          </div>
+          <div>
+            <dt>Labour</dt>
+            <dd id="stat-labour"></dd>
+          </div>
+          <div>
+            <dt>Equipment</dt>
+            <dd id="stat-equipment"></dd>
+          </div>
+          <div>
+            <dt>Shrinkage</dt>
+            <dd id="stat-shrinkage"></dd>
+          </div>
+        </dl>
+        <h3>Customers</h3>
+        <dl class="stats">
+          <div>
+            <dt>Customers in</dt>
+            <dd id="stat-customers"></dd>
+          </div>
+          <div>
+            <dt>In store now</dt>
+            <dd id="stat-in-store"></dd>
+          </div>
+          <div>
+            <dt>Queuing now</dt>
+            <dd id="stat-queuing"></dd>
+          </div>
+          <div>
+            <dt>Left without buying</dt>
+            <dd id="stat-abandoned"></dd>
+          </div>
+          <div>
+            <dt>Avg time in store</dt>
+            <dd id="stat-time"></dd>
+          </div>
+          <div>
+            <dt>Avg queue time</dt>
+            <dd id="stat-queue"></dd>
+          </div>
+        </dl>
+        <h3>Stock and staff</h3>
+        <dl class="stats">
+          <div>
+            <dt>Shelves stocked</dt>
+            <dd id="stat-shelves"></dd>
+          </div>
+          <div>
+            <dt>Stockroom</dt>
+            <dd id="stat-stockroom"></dd>
+          </div>
+          <div>
+            <dt>Freezer</dt>
+            <dd id="stat-freezer"></dd>
+          </div>
+          <div>
+            <dt>Lorries unloaded</dt>
+            <dd id="stat-lorries"></dd>
+          </div>
+          <div>
+            <dt>Spills mopped up</dt>
+            <dd id="stat-spills"></dd>
+          </div>
+          <div>
+            <dt>Missed sales</dt>
+            <dd id="stat-missed"></dd>
+          </div>
+          <div>
+            <dt>Cashiers on tills</dt>
+            <dd id="stat-on-tills"></dd>
+          </div>
+          <div>
+            <dt>Staff restocking</dt>
+            <dd id="stat-restocking"></dd>
+          </div>
+          <div>
+            <dt>Cashiers on a break</dt>
+            <dd id="stat-on-break"></dd>
+          </div>
+          <div>
+            <dt>Guardian call-outs</dt>
+            <dd id="stat-interventions"></dd>
+          </div>
+        </dl>
+        <h3>Deliveries</h3>
+        <dl class="stats">
+          <div>
+            <dt>Orders collected</dt>
+            <dd id="stat-orders"></dd>
+          </div>
+          <div>
+            <dt>Avg courier wait</dt>
+            <dd id="stat-courier-wait"></dd>
+          </div>
+          <div>
+            <dt>Delivery app commission</dt>
+            <dd id="stat-commission"></dd>
+          </div>
+        </dl>
+        <h3>Tempers</h3>
+        <dl class="stats">
+          <div>
+            <dt>Rows with staff</dt>
+            <dd id="stat-rows"></dd>
+          </div>
+          <div>
+            <dt>Customers who stormed out</dt>
+            <dd id="stat-stormed-out"></dd>
+          </div>
+          <div>
+            <dt>Staff who walked off</dt>
+            <dd id="stat-staff-upset"></dd>
+          </div>
+        </dl>
+        <h3>Security</h3>
+        <dl class="stats">
+          <div>
+            <dt>Thieves caught</dt>
+            <dd id="stat-thieves"></dd>
+          </div>
+          <div>
+            <dt>Stock stolen</dt>
+            <dd id="stat-stolen"></dd>
+          </div>
+          <div>
+            <dt>Suspects stopped</dt>
+            <dd id="stat-suspects"></dd>
+          </div>
+          <div>
+            <dt>Police visits</dt>
+            <dd id="stat-police"></dd>
+          </div>
+        </dl>
+        <h3>Checkouts</h3>
+        <table class="lanes">
+          <thead>
+            <tr>
+              <th scope="col">Lane type</th>
+              <th scope="col">Lanes</th>
+              <th scope="col">Served</th>
+              <th scope="col">Queue</th>
+              <th scope="col">In use</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr id="lanes-self">
+              <th scope="row" class="self">Self</th>
+              <td></td>
+              <td></td>
+              <td></td>
+              <td></td>
+            </tr>
+            <tr id="lanes-manned">
+              <th scope="row" class="manned">Manned</th>
+              <td></td>
+              <td></td>
+              <td></td>
+              <td></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </aside>
+
+    <main id="stage" class="stage">
+      <canvas id="map" aria-label="Isometric map of the supermarket"></canvas>
+      <canvas id="minimap" class="minimap" aria-label="Mini-map. Click to move the view."></canvas>
+      <ul id="legend" class="legend" aria-label="Who is who"></ul>
+      <ol id="feed" class="feed" aria-label="Incidents" aria-live="polite"></ol>
+      <div id="tooltip" class="tooltip" hidden></div>
+    </main>
+
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

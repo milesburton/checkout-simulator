@@ -1,0 +1,397 @@
+import { ANGER, CATALOG, ECONOMICS, ERRORS, PACE, PROFILES, SHOP_WIDTH, THEFT } from '../data';
+import { LAYOUT } from '../tileMap';
+import type { Tile, TileMap } from '../tileMap';
+import {
+  clamp,
+  createRng,
+  followPath,
+  randomChoice,
+  randomInt,
+  randomRange,
+  weightedChoice,
+} from '../utils';
+import type { Rng } from '../utils';
+import type { Checkout } from './Checkout';
+import { conditionsFor } from './conditions';
+import type { Conditions } from './conditions';
+import {
+  Category,
+  CheckoutKind,
+  CustomerProfile,
+  CustomerState,
+  ScanOutcome,
+  Season,
+  Weather,
+} from './types';
+import type { CatalogItem, CustomerMetrics, Point } from './types';
+
+/** The parts of the store a customer can see and act on. */
+export interface CustomerWorld {
+  readonly map: TileMap;
+  readonly clock: number;
+  chooseCheckout(customer: Customer): Checkout;
+  /** Takes up to `wanted` items off a shelf or its neighbours. Returns how many there were. */
+  takeStock(shelf: Tile, wanted: number): number;
+  /** Told about the retail value of anything that had sold out. */
+  reportMissing(value: number): void;
+  /** Walking speed here as a share of normal: below 1 near an obstruction. */
+  speedAt(position: Point): number;
+}
+
+interface Stop {
+  position: Point & { shelf: Tile };
+  dwellSeconds: number;
+  items: CatalogItem[];
+}
+
+export interface CustomerOptions {
+  id: number;
+  seed: number;
+  map: TileMap;
+  enteredAt: number;
+  /** Leave out to pick one at random using the profile weights. */
+  profile?: CustomerProfile;
+  /** Leave out for fine weather at a normal time of year. */
+  conditions?: Conditions;
+}
+
+const ORDINARY = conditionsFor({ weather: Weather.Fine, season: Season.Normal });
+
+/** The generator behind everything one customer does. */
+function customerRng(seed: number, id: number): Rng {
+  return createRng(seed ^ Math.imul(id, 0x9e3779b1));
+}
+
+function pickProfile(rng: Rng, conditions: Conditions): CustomerProfile {
+  return weightedChoice(
+    rng,
+    Object.values(CustomerProfile).map(
+      (profile) => [profile, PROFILES[profile].weight * conditions.profiles[profile]] as const,
+    ),
+  );
+}
+
+function fillBasket(rng: Rng, profile: CustomerProfile, conditions: Conditions): CatalogItem[] {
+  const spec = PROFILES[profile];
+  const everyday = CATALOG.filter((item) => spec.categories.includes(item.category)).map(
+    (item) => [item, conditions.demand[item.category]] as const,
+  );
+  const alcohol = CATALOG.filter((item) => item.ageRestricted);
+  const size = Math.max(
+    1,
+    Math.round(randomInt(rng, spec.minItems, spec.maxItems) * conditions.basketSize),
+  );
+  const basket = Array.from({ length: size }, () => weightedChoice(rng, everyday));
+  if (rng() < spec.alcoholChance * conditions.alcohol) {
+    const bottles = randomInt(rng, 1, Math.min(2, size));
+    for (let i = 0; i < bottles; i++) basket[i] = randomChoice(rng, alcohol);
+  }
+  return basket;
+}
+
+/** What kind of customer will arrive with this id, known before they do. */
+export function profileOf(seed: number, id: number, conditions: Conditions): CustomerProfile {
+  return pickProfile(customerRng(seed, id), conditions);
+}
+
+export class Customer {
+  readonly id: number;
+  readonly profile: CustomerProfile;
+  /** What they mean to buy. Anything that turns out to be sold out is dropped. */
+  readonly basket: CatalogItem[];
+  readonly patience: number;
+  /** Walking speed when nothing slows them down or hurries them up. */
+  private readonly usualSpeed: number;
+  readonly enteredAt: number;
+  /**
+   * Every customer owns a generator derived from the run's seed and their id, so the same people
+   * with the same baskets arrive whatever the checkout mix is. That keeps comparisons fair.
+   */
+  readonly rng: Rng;
+  readonly conditions: Conditions;
+
+  readonly position: Point = { ...LAYOUT.entrance };
+  state = CustomerState.WalkingToShelf;
+  checkout: Checkout | null = null;
+  itemsPicked = 0;
+  itemsScanned = 0;
+  queueSeconds = 0;
+  ageVerified = false;
+  /** Whether they were stopped as a suspected thief, and if so whether they had missed an item. */
+  suspected = false;
+  wasGuilty = false;
+
+  /** Builds up while they are kept waiting. */
+  irritation = 0;
+  angry = false;
+  /** Seconds left of a row with a member of staff. */
+  rowing = 0;
+
+  grossRevenue = 0;
+  laborCost = 0;
+  guardianCost = 0;
+  shrinkageCost = 0;
+  abandoned = false;
+
+  /** Separate, so that tempers do not change what else happens to somebody. */
+  private readonly temperRng: Rng;
+  private readonly limit: number;
+  private path: Point[] = [];
+  private readonly stops: Stop[];
+  /** Retail value of items that went unscanned. */
+  private unpaid = 0;
+  private suspicionRolled = false;
+  private dwellLeft = 0;
+  private leftAt: number | null = null;
+
+  constructor({ id, seed, map, enteredAt, profile, conditions = ORDINARY }: CustomerOptions) {
+    this.conditions = conditions;
+    this.id = id;
+    this.enteredAt = enteredAt;
+    this.rng = customerRng(seed, id);
+    this.temperRng = customerRng(~seed, id);
+    this.limit = randomRange(this.temperRng, ...ANGER.limit) * conditions.tolerance;
+    this.profile = profile ?? pickProfile(this.rng, conditions);
+    this.basket = fillBasket(this.rng, this.profile, conditions);
+    this.usualSpeed = randomRange(this.rng, ...PROFILES[this.profile].speed) * conditions.hurry;
+    this.patience = randomRange(this.rng, ...PROFILES[this.profile].patience);
+    this.stops = this.planStops(map);
+    this.headToNextStop(map);
+  }
+
+  /** Changes as they go: a filling trolley slows them down, and running out of patience does not. */
+  get speed(): number {
+    const load = this.profile === CustomerProfile.Bulk ? this.itemsPicked / PACE.trolleyItems : 0;
+    const fedUp = Math.min(1, this.irritation / this.limit);
+    return this.usualSpeed * (1 - PACE.fullTrolley * Math.min(1, load)) * (1 + PACE.fedUp * fedUp);
+  }
+
+  get shrinkage(): boolean {
+    return this.shrinkageCost > 0;
+  }
+
+  get hasAgeRestrictedItems(): boolean {
+    return this.basket.some((item) => item.ageRestricted);
+  }
+
+  /** True when standing still at the place they were walking to. */
+  get hasArrived(): boolean {
+    return this.path.length === 0;
+  }
+
+  get itemsLeft(): number {
+    return this.basket.length - this.itemsScanned;
+  }
+
+  update(dt: number, world: CustomerWorld): void {
+    const arrived = followPath(
+      this.position,
+      this.path,
+      this.speed * world.speedAt(this.position) * dt,
+    );
+    this.rowing = Math.max(0, this.rowing - dt);
+    switch (this.state) {
+      case CustomerState.WalkingToShelf:
+        if (arrived) {
+          this.dwellLeft = this.stops[0]?.dwellSeconds ?? 0;
+          this.state = CustomerState.Browsing;
+        }
+        break;
+      case CustomerState.Browsing:
+        this.dwellLeft -= dt;
+        if (this.dwellLeft <= 0) {
+          this.pickItems(world);
+          this.headToNextStop(world.map);
+        }
+        break;
+      case CustomerState.WalkingToCheckout:
+        if (arrived) {
+          this.checkout = world.chooseCheckout(this);
+          this.checkout.join(this);
+          this.state = CustomerState.Queuing;
+          this.moveUpQueue();
+        }
+        break;
+      case CustomerState.Queuing:
+        this.queueSeconds += dt;
+        this.irritation += dt * ANGER.perSecondQueuing;
+        this.moveUpQueue();
+        // Whoever is next in line has no reason to give up now.
+        if (this.queueSeconds > this.patience && this.checkout?.queue[0] !== this) {
+          this.abandonQueue(world.map);
+        }
+        break;
+      case CustomerState.AwaitingHelp:
+        this.irritation += dt * ANGER.perSecondStuck;
+        break;
+      case CustomerState.Leaving:
+        if (arrived) {
+          this.state = CustomerState.Gone;
+          this.leftAt = world.clock;
+        }
+        break;
+      default:
+        // Scanning and payment are driven by the checkout.
+        break;
+    }
+  }
+
+  /** Called by the checkout when this customer reaches the front and the lane is free. */
+  beginService(checkout: Checkout): void {
+    // With a shared queue, only now is it known which machine they get.
+    this.checkout = checkout;
+    this.state = CustomerState.Scanning;
+    this.path = [...checkout.spot.approach];
+  }
+
+  /**
+   * Called when a member of staff turns to them. If they have had enough, returns how long the row
+   * lasts and whether it upsets the member of staff. Nobody does this twice.
+   */
+  confront(): { seconds: number; upsetsStaff: boolean } | null {
+    if (this.suspected && !this.wasGuilty && !this.angry) {
+      this.irritation += ANGER.wronglySuspected;
+    }
+    if (this.angry || this.irritation < this.limit) return null;
+    this.angry = true;
+    this.rowing = randomRange(this.temperRng, ...ANGER.row);
+    return { seconds: this.rowing, upsetsStaff: this.temperRng() < ANGER.staffUpset };
+  }
+
+  /** Decides what happens when the next item goes over the scanner. */
+  rollScan(kind: CheckoutKind, guardians: number, hasGate = false): ScanOutcome {
+    const roll = this.rng();
+    if (kind === CheckoutKind.Manned) {
+      return roll < ERRORS.mannedMissed ? ScanOutcome.ForgottenMissed : ScanOutcome.Ok;
+    }
+    const misBag = ERRORS.misBag * this.conditions.errors;
+    if (roll < misBag) return ScanOutcome.MisBag;
+    if (roll < misBag + ERRORS.forgottenScan * this.conditions.errors) {
+      const detection = Math.min(
+        ERRORS.detectionMax,
+        ERRORS.detectionBase +
+          guardians * ERRORS.detectionPerGuardian +
+          (hasGate ? ERRORS.detectionGate : 0),
+      );
+      return this.rng() < detection ? ScanOutcome.ForgottenCaught : ScanOutcome.ForgottenMissed;
+    }
+    return ScanOutcome.Ok;
+  }
+
+  /** Books the next item as paid for, or as shrinkage if its scan was missed. */
+  recordItem(outcome: ScanOutcome): void {
+    const item = this.basket[this.itemsScanned++];
+    if (outcome === ScanOutcome.ForgottenMissed) {
+      this.unpaid += item.price;
+      this.shrinkageCost += item.price * (1 - ECONOMICS.grossMargin);
+    } else {
+      this.grossRevenue += item.price;
+    }
+  }
+
+  /** Decides, once per visit, whether staff stop this customer on suspicion of theft. */
+  rollSuspicion(): boolean {
+    if (this.suspicionRolled) return false;
+    this.suspicionRolled = true;
+    this.wasGuilty = this.shrinkage;
+    this.suspected = this.rng() < (this.wasGuilty ? THEFT.suspectGuilty : THEFT.suspectInnocent);
+    return this.suspected;
+  }
+
+  /** Pays for anything that was missed. */
+  settleUp(): void {
+    this.grossRevenue += this.unpaid;
+    this.unpaid = 0;
+    this.shrinkageCost = 0;
+  }
+
+  waitAtGate(map: TileMap, slot: Point): void {
+    this.state = CustomerState.AtGate;
+    this.path = map.findPath(this.position, slot) ?? [];
+  }
+
+  leave(map: TileMap): void {
+    this.state = CustomerState.Leaving;
+    this.path = map.findPath(this.position, LAYOUT.exit) ?? [];
+  }
+
+  metrics(clock: number): CustomerMetrics {
+    return {
+      id: this.id,
+      profile: this.profile,
+      grossRevenue: this.grossRevenue,
+      laborCost: this.laborCost,
+      guardianCost: this.guardianCost,
+      shrinkage: this.shrinkage,
+      shrinkageCost: this.shrinkageCost,
+      queueSeconds: this.queueSeconds,
+      timeInStore: (this.leftAt ?? clock) - this.enteredAt,
+      servedBy: this.abandoned ? null : (this.checkout?.kind ?? null),
+      abandoned: this.abandoned,
+    };
+  }
+
+  /** One stop per category in the basket, visited from left to right. */
+  private planStops(map: TileMap): Stop[] {
+    const wanted = new Map<Category, CatalogItem[]>();
+    for (const item of this.basket) {
+      const category = map.hasFoodToGo ? item.category : (item.elsewhere ?? item.category);
+      wanted.set(category, [...(wanted.get(category) ?? []), item]);
+    }
+    const [minDwell, maxDwell] = PROFILES[this.profile].dwellPerItem;
+    return [...wanted]
+      .map(([category, items]) => ({
+        position: randomChoice(this.rng, map.browsingSpots(category)),
+        items,
+        dwellSeconds:
+          (items.length * randomRange(this.rng, minDwell, maxDwell)) / this.conditions.hurry,
+      }))
+      .sort((a, b) => a.position.x - b.position.x);
+  }
+
+  private pickItems(world: CustomerWorld): void {
+    const stop = this.stops.shift();
+    if (!stop) return;
+    const found = world.takeStock(stop.position.shelf, stop.items.length);
+    this.itemsPicked += found;
+    const missing = stop.items.slice(found);
+    if (missing.length === 0) return;
+    this.irritation += ANGER.soldOut;
+    for (const item of missing) this.basket.splice(this.basket.indexOf(item), 1);
+    world.reportMissing(missing.reduce((sum, item) => sum + item.price, 0));
+  }
+
+  private headToNextStop(map: TileMap): void {
+    const next = this.stops[0];
+    if (next) {
+      this.state = CustomerState.WalkingToShelf;
+      this.path = map.findPath(this.position, next.position) ?? [];
+      return;
+    }
+    if (this.basket.length === 0) {
+      // Everything they came for had sold out.
+      this.abandoned = true;
+      this.leave(map);
+      return;
+    }
+    this.state = CustomerState.WalkingToCheckout;
+    // Head for the front of the store from wherever they finished shopping.
+    const x = Math.round(this.position.x) + randomInt(this.rng, -4, 4);
+    const staging = { x: clamp(x, LAYOUT.penX, SHOP_WIDTH - 6), y: LAYOUT.stagingY };
+    this.path = map.findPath(this.position, staging) ?? [];
+  }
+
+  private moveUpQueue(): void {
+    if (!this.checkout) return;
+    const slot = this.checkout.line.slot(this.checkout.queue.indexOf(this));
+    const there = this.position.x === slot.x && this.position.y === slot.y;
+    this.path = there ? [] : [slot];
+  }
+
+  private abandonQueue(map: TileMap): void {
+    this.checkout?.removeFromQueue(this);
+    this.abandoned = true;
+    this.angry ||= this.irritation >= this.limit;
+    this.leave(map);
+  }
+}

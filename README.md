@@ -1,0 +1,166 @@
+# Checkout Shift
+
+A browser simulation of a supermarket front end, built to show what happens when self-checkouts
+replace manned lanes. Shoppers arrive, fill a basket, pick a lane, queue and pay on an isometric
+tile map in the style of a theme-park game, with detailed artwork drawn entirely in code. The panel tracks queues, labour, shrinkage and profit.
+
+## What it simulates
+
+**Customers and checkouts**
+
+- **Customers** come in four profiles (Lunch, Regular, Bulk, Alcohol) with different baskets,
+  patience, walking speed and willingness to use a self-checkout. They walk out if they queue for
+  too long.
+- **Pace** changes during a visit. Lunch shoppers rush, everybody hurries at Christmas, a full
+  trolley slows its owner down, running out of patience speeds people up, and crowds slow everyone.
+- **Manned lanes** scan quickly, check ID on the spot and cost a cashier's wage.
+- **Self-checkouts** are cheap but slower. They lock on bagging errors, on forgotten scans that the
+  machine notices, and on alcohol. Forgotten scans that nobody notices become shrinkage.
+- **Thought bubbles** show why somebody is stuck at a locked machine and for how long. They turn red
+  after 30 seconds, and from 1.6× zoom they spell the thought out.
+- **Guardians** unlock self-checkouts and hand over app orders. With none on shift, a manager turns
+  up after about two minutes.
+- **The receipt barrier** makes self-checkout customers scan a receipt to get out. It can be
+  switched off.
+- **Food to go** puts lunch items in one area by the door. Switch it off and the same lunch shoppers
+  have to collect the same baskets from around the store.
+
+**Stock and staff**
+
+- Shelves open part-full and empty as people buy. Cashiers leave their tills to restock them, which
+  closes lanes and blocks aisles. With no manned lanes, guardians do it.
+- The stockroom and freezer are finite. Lorries refill them, and a warehouse team unloads pallets,
+  makes up cages, cleans and mops up spills.
+- Cashiers take breaks in the staff restaurant.
+
+**Disruption**
+
+- **Thieves** pocket things or run for the door with a trolley. Security tries to head them off.
+- **The police** are called whenever security catches a thief. The guard is tied up until officers
+  arrive, take a statement and drive the thief away, so other thieves have an easier time.
+- **Suspected theft** at a self-checkout takes a guardian and security away from everything else,
+  and the suspect may have done nothing wrong.
+- **Tempers** fray with waiting, empty shelves and wrong accusations. Rows hold up a lane, and staff
+  sometimes have to walk away for a while.
+- **Couriers** collect delivery-app orders and need a guardian's help to do it.
+
+**Weather and season**
+
+Rain, snow, cold and heat change how many people come, what they buy and how they travel. Christmas
+brings more people, fuller baskets, more thieves and more self-checkout errors. The page opens in
+Christmas mode in December.
+
+**Outside**
+
+Cars, taxis, buses, couriers, lorries, police and pedestrians come and go, and can hold each other
+up. This is for show: people reach the door on schedule whatever the traffic does, so it never
+changes the results.
+
+There are always 16 checkout positions. The self-checkout ratio sets how many are self-service.
+Manned lanes have a queue each. Self-checkouts stand in two facing rows and share a single queue.
+
+The same seed sends in the same customers with the same baskets, so after changing a slider and
+pressing Reset, any difference comes from the new settings. (Raising or lowering customers per
+minute keeps the baskets but changes the arrival times.)
+
+### How the money works
+
+`net profit = revenue × gross margin − labour − equipment − shrinkage − delivery commission`
+
+- Labour covers cashiers, guardians, security and the warehouse team for the whole run, including idle time. The per-customer
+  `laborCost` and `guardianCost` cover only time spent on that customer, so they add up to less.
+- Shrinkage is the cost price of goods that left unpaid, including what escaped thieves took. Stock is
+  recovered from thieves who are caught.
+- Delivery commission is what the apps keep of their orders.
+- Rent, energy, installation and the cost of wasted food are not included.
+
+**Everything in `src/data.ts` is an illustrative assumption, not retailer data:** wages, margin, error
+rates, theft, tempers, weather and Christmas effects, and police response times (4 to 10 minutes,
+which is optimistic).
+Replace them with your own before drawing conclusions.
+
+## Prerequisites
+
+Node 22.12 or later (22, 24 or 26+). Vitest 5 does not support Node 20.
+
+## Installation and development
+
+```sh
+npm ci
+npm run dev
+```
+
+Scroll to zoom, drag to pan, click the mini-map to jump, and hover over people or checkouts for
+details. Store settings apply when you press Reset. Speed, zoom and sound apply straight away.
+
+A tile is about a metre and 1× is real time. Use the 5×, 20× and 60× buttons or the slider (up to
+120×) to speed up. The first eight minutes are simulated before the page opens, so that the store is
+not empty.
+
+## Running tests
+
+```sh
+npm test
+npm run lint
+npm run typecheck
+```
+
+## Building for production
+
+```sh
+npm run build
+npm run preview
+```
+
+The static site is written to `dist/`. Asset paths are relative, so it works from any sub-path.
+
+## Deployment
+
+Live at [milesburton.com/checkout-shift](https://milesburton.com/checkout-shift/). Every push to
+`main` that passes the checks is deployed to GitHub Pages. The repository is private, but the site is
+public.
+
+## Configuration
+
+Everything is in `src/data.ts`:
+
+| Constant                           | Controls                                                 |
+| ---------------------------------- | -------------------------------------------------------- |
+| `DEFAULT_CONFIG`                   | Every setting on the panel, and the seed                 |
+| `DEFAULT_SPEED`, `WARM_UP_SECONDS` | Starting speed, and time simulated before the page opens |
+| `ECONOMICS`                        | Margin, wages, equipment cost and delivery commission    |
+| `TIMING`, `ERRORS`, `GATE`         | Help and payment times, error rates, receipt barrier     |
+| `PROFILES`, `PACE`                 | Customer mix, baskets, patience and walking speed        |
+| `STOCK`, `STAFF`, `WAREHOUSE`      | Shelves, breaks, stockroom, freezer, lorries and spills  |
+| `THEFT`, `POLICE`, `ANGER`         | Thieves, security, police response and tempers           |
+| `DELIVERY`, `OUTSIDE`              | App orders, traffic and how people travel                |
+| `WEATHERS`, `SEASONS`              | What each kind of weather and Christmas changes          |
+| `DISRUPTION`                       | How much incidents slow down people nearby               |
+
+## Extending
+
+- **Items:** add a line to `CATALOG` in `src/data.ts`. Anything in the Alcohol category needs an age
+  check.
+- **Tiles:** add a `TileType` in `src/sim/types.ts`, then its colour and, if people can walk on it,
+  its `WALKABLE` entry in `src/tileMap.ts`. Place it in `TileMap.createStore` and draw it in
+  `src/ui/storeArt.ts`, using the solid shapes in `src/ui/iso.ts`.
+- **Layout:** aisles, wall cabinets and produce tables are listed in `LAYOUT` in `src/tileMap.ts`.
+- **Thoughts:** the wording is in `src/sim/thoughts.ts` and the icons are in `src/ui/peopleArt.ts`.
+- **Customer behaviour:** add a `CustomerProfile` and its `PROFILES` entry, plus a colour in
+  `src/ui/Renderer.ts`. New states go in `Customer.update`.
+- **Checkout types:** extend `Checkout` in `src/sim/Checkout.ts` and create it in `Store.reset`.
+
+The simulation in `src/sim/` never touches the DOM, so it can run headless:
+
+```ts
+const store = new Store({ selfCheckoutRatio: 0.75, guardians: 2 });
+store.advance(3600);
+console.log(store.getStats());
+```
+
+## Libraries
+
+Vite bundles, Vitest tests, ESLint and Prettier keep the code tidy. There are no runtime
+dependencies: the fixtures and surroundings are painted once and cached, so Canvas 2D
+handles the moving parts comfortably, and the A\* search needs per-tile
+costs that the `pathfinding` package does not offer.
