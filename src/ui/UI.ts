@@ -70,6 +70,8 @@ export class UI {
 
   private readonly canvas = element('map', HTMLCanvasElement);
   private readonly tooltip = element('tooltip', HTMLDivElement);
+  private readonly sky = element('sky', HTMLParagraphElement);
+  private shownWeather: Weather | null = null;
   private readonly runState = element('run-state', HTMLSpanElement);
   private readonly clock = element('clock', HTMLOutputElement);
   private readonly progress = element('progress', HTMLProgressElement);
@@ -83,6 +85,7 @@ export class UI {
     foodToGo: element('food-to-go', HTMLInputElement),
     receiptGate: element('receipt-gate', HTMLInputElement),
     purchaseLimit: element('purchase-limit', HTMLInputElement),
+    changeableWeather: element('changeable-weather', HTMLInputElement),
     deliveriesPerHour: element('deliveries', HTMLInputElement),
     lorriesPerHour: element('lorries', HTMLInputElement),
     speed: element('speed', HTMLInputElement),
@@ -127,6 +130,8 @@ export class UI {
     parkingDelay: element('stat-parking-delay', HTMLElement),
     parkingQueue: element('stat-parking-queue', HTMLElement),
     turnedAway: element('stat-turned-away', HTMLElement),
+    tookBus: element('stat-took-bus', HTMLElement),
+    tookTaxi: element('stat-took-taxi', HTMLElement),
     toiletRoll: element('stat-toilet-roll', HTMLElement),
     stockroom: element('stat-stockroom', HTMLElement),
     freezer: element('stat-freezer', HTMLElement),
@@ -205,6 +210,7 @@ export class UI {
     inputs.foodToGo.checked = config.foodToGo;
     inputs.receiptGate.checked = config.receiptGate;
     inputs.purchaseLimit.checked = config.purchaseLimit;
+    inputs.changeableWeather.checked = config.changeableWeather;
     inputs.deliveriesPerHour.value = String(config.deliveriesPerHour);
     inputs.lorriesPerHour.value = String(config.lorriesPerHour);
     this.choices.weather.append(...Object.values(Weather).map((each) => new Option(each)));
@@ -320,6 +326,7 @@ export class UI {
       deliveriesPerHour: this.inputs.deliveriesPerHour.valueAsNumber,
       lorriesPerHour: this.inputs.lorriesPerHour.valueAsNumber,
       weather: this.choices.weather.value as Weather,
+      changeableWeather: this.inputs.changeableWeather.checked,
       season: this.choices.season.value as Season,
       event: this.choices.event.value as StoreEvent,
       durationMinutes: this.inputs.durationMinutes.valueAsNumber,
@@ -333,10 +340,15 @@ export class UI {
     const show = (input: HTMLInputElement, text: string): void => {
       setText(element(`${input.id}-value`, HTMLOutputElement), text);
     };
-    const actual = next.customersPerMinute * conditionsFor(next).arrivals;
+    const { config } = this.store;
+    const isCurrent = (['weather', 'season', 'event', 'changeableWeather'] as const).every(
+      (key) => next[key] === config[key],
+    );
+    const weather = isCurrent ? this.store.weather.now : next.weather;
+    const actual = next.customersPerMinute * conditionsFor({ ...next, weather }).arrivals;
     const usual = String(next.customersPerMinute);
     const isUsual = actual === next.customersPerMinute;
-    show(this.inputs.customersPerMinute, isUsual ? usual : `${usual}, today ${actual.toFixed(1)}`);
+    show(this.inputs.customersPerMinute, isUsual ? usual : `${usual}, now ${actual.toFixed(1)}`);
     show(this.inputs.deliveriesPerHour, String(next.deliveriesPerHour));
     show(this.inputs.lorriesPerHour, String(next.lorriesPerHour));
     show(this.inputs.selfCheckoutRatio, `${selfLanes} of ${LANE_COUNT} lanes`);
@@ -349,7 +361,6 @@ export class UI {
     }
     show(this.inputs.zoom, `${Number(this.inputs.zoom.value).toFixed(2)}×`);
 
-    const { config } = this.store;
     const changed = (Object.keys(next) as (keyof typeof next)[]).some(
       (key) => next[key] !== config[key],
     );
@@ -395,6 +406,14 @@ export class UI {
     const stats = this.store.getStats();
     setText(this.clock, clockText(stats.clockSeconds));
     setText(this.runState, stats.finished ? 'Run complete' : this.paused ? 'Paused' : 'Running');
+    const { now, next } = this.store.weather;
+    const change =
+      next && `, ${next.weather.toLowerCase()} in ${Math.ceil(next.inSeconds / 60)} min`;
+    setText(this.sky, `${now}${change ?? ''}`);
+    if (this.shownWeather !== now) {
+      this.shownWeather = now;
+      this.showSettings();
+    }
     this.progress.value = stats.clockSeconds / (this.store.config.durationMinutes * 60);
 
     setText(this.stats.profit, pounds.format(stats.netProfit));
@@ -434,6 +453,8 @@ export class UI {
     setText(this.stats.parkingDelay, duration(traffic.avgDelaySeconds));
     setText(this.stats.parkingQueue, String(traffic.waiting));
     setText(this.stats.turnedAway, String(traffic.turnedAway));
+    setText(this.stats.tookBus, String(traffic.tookBus));
+    setText(this.stats.tookTaxi, String(traffic.tookTaxi));
     setText(this.stats.toiletRoll, `${Math.round(stats.toiletRollFill * 100)}%`);
     setText(this.stats.stockroom, `${Math.round(stats.stockroomFill * 100)}%`);
     setText(this.stats.freezer, `${Math.round(stats.freezerFill * 100)}%`);

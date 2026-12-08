@@ -3,6 +3,7 @@ import {
   DEFAULT_CONFIG,
   DISRUPTION,
   ECONOMICS,
+  FORECAST,
   LANE_COUNT,
   MAX_GUARDIANS,
   MAX_SECURITY_GUARDS,
@@ -20,6 +21,7 @@ import {
   STOCK,
   THEFT,
   WAREHOUSE,
+  WEATHERS,
 } from '../data';
 import { LAYOUT, TileMap } from '../tileMap';
 import type { Tile } from '../tileMap';
@@ -41,6 +43,8 @@ import { MannedCheckout, QueueLine, SelfCheckout } from './Checkout';
 import type { Checkout, CheckoutWorld, HelpRequest } from './Checkout';
 import { conditionsFor } from './conditions';
 import type { Conditions } from './conditions';
+import { forecast } from './forecast';
+import type { Spell } from './forecast';
 import { Courier } from './Courier';
 import type { CourierWorld } from './Courier';
 import { Customer, profileOf } from './Customer';
@@ -70,8 +74,10 @@ import {
   PoliceState,
   ThiefKind,
   ThiefState,
+  Weather,
 } from './types';
 import type {
+  Sky,
   Camera,
   CustomerMetrics,
   LaneStats,
@@ -173,6 +179,14 @@ function emptyTotals(): Totals {
 
 const average = (sum: number, count: number): number => (count === 0 ? 0 : sum / count);
 
+const WEATHER_NEWS: Readonly<Record<Weather, string>> = {
+  [Weather.Fine]: 'The weather has brightened up',
+  [Weather.Rain]: 'It has started to rain',
+  [Weather.Snow]: 'It has started to snow',
+  [Weather.Cold]: 'It has turned cold',
+  [Weather.Hot]: 'It has turned hot',
+};
+
 function firstFree(taken: ReadonlySet<number>): number {
   let slot = 0;
   while (taken.has(slot)) slot++;
@@ -190,6 +204,7 @@ function sanitise(config: SimConfig): SimConfig {
     deliveriesPerHour: Math.max(0, config.deliveriesPerHour),
     lorriesPerHour: Math.max(0, config.lorriesPerHour),
     weather: config.weather,
+    changeableWeather: config.changeableWeather,
     season: config.season,
     event: config.event,
     purchaseLimit: config.purchaseLimit,
@@ -229,6 +244,10 @@ export class Store
   lorry: LorryVisit | null = null;
   spills: Spill[] = [];
   conditions!: Conditions;
+  private spells: Spell[] = [];
+  private spell = 0;
+  /** What it was like when people set off, which is what they dressed and planned for. */
+  private readonly setOffIn = new Map<number, Conditions>();
   gate: ReceiptGate | null = null;
   /** Metrics of everyone who has left, in order of departure. */
   departures: CustomerMetrics[] = [];
@@ -301,6 +320,9 @@ export class Store
       this.config;
     const selfCount = Math.round(LANE_COUNT * selfCheckoutRatio);
     this.conditions = conditionsFor(this.config);
+    this.spells = forecast(this.config);
+    this.spell = 0;
+    this.setOffIn.clear();
 
     this.map = TileMap.createStore(selfCount, foodToGo, receiptGate);
     const selfLine = new QueueLine(this.map.lanes[LANE_COUNT - 1].queue);
@@ -385,10 +407,11 @@ export class Store
       seed: this.config.seed,
       map: this.map,
       enteredAt: this.clock,
-      conditions: this.conditions,
+      conditions: this.setOffIn.get(id) ?? this.conditions,
       scarcity: 1 - this.toiletRollFill(),
       delay,
     });
+    this.setOffIn.delete(id);
     this.customers.push(customer);
     this.events.emit('customerEntered', { id: customer.id, profile: customer.profile });
     return customer;
@@ -675,6 +698,8 @@ export class Store
         avgDelaySeconds: average(this.carPark.delaySeconds, this.carPark.parked),
         waiting: this.carPark.waitingForSpace,
         turnedAway: this.carPark.turnedAway,
+        tookBus: this.carPark.tookBus,
+        tookTaxi: this.carPark.tookTaxi,
       },
       toiletRollFill: this.toiletRollFill(),
       staff: {
@@ -744,6 +769,7 @@ export class Store
 
   private tick(): void {
     this.ticks++;
+    this.changeWeather();
     this.planArrivals();
     for (const { id, delay } of this.carPark.takeArrivals()) {
       const courier = this.expectedCouriers.get(id);
@@ -752,7 +778,10 @@ export class Store
       else this.spawnCustomer(id, delay);
     }
     const lost = this.carPark.takeLost();
-    for (const id of lost) this.expectedCouriers.delete(id);
+    for (const id of lost) {
+      this.expectedCouriers.delete(id);
+      this.setOffIn.delete(id);
+    }
     this.reportTurnedAway();
     while (this.clock >= this.nextThief) {
       const rng = createRng(Math.floor(this.theftRng() * 2 ** 32));
@@ -795,12 +824,42 @@ export class Store
     if (this.finished) this.events.emit('finished', this.getStats());
   }
 
+  get weather(): Sky {
+    const { from, weather: now } = this.spells[this.spell];
+    const before = this.spells[this.spell - 1]?.weather ?? now;
+    const next = this.spells[this.spell + 1];
+    const since = this.clock - from;
+    return {
+      now,
+      before,
+      sky: before === now ? 1 : clamp(since / FORECAST.fade, 0, 1),
+      ground: before === now ? 1 : clamp(since / FORECAST.ground, 0, 1),
+      next: next ? { weather: next.weather, inSeconds: next.from - this.clock } : null,
+    };
+  }
+
+  private changeWeather(): void {
+    const next = this.spells[this.spell + 1];
+    if (!next || this.clock < next.from) return;
+    this.spell++;
+    this.conditions = conditionsFor({ ...this.config, weather: next.weather });
+    this.carPark.conditions = this.conditions;
+    this.notice(WEATHER_NEWS[next.weather]);
+  }
+
+  /** The floor by the door stays wet until the ground outside has dried. */
+  private floorIsWet(): boolean {
+    const { before, ground } = this.weather;
+    return this.conditions.wetFloor || (ground < 1 && WEATHERS[before].wetFloor === true);
+  }
+
   /** Lets people outside know when they are due, early enough to drive here. */
   private planArrivals(): void {
     const horizon = this.clock + OUTSIDE.notice;
     while (this.nextArrival <= horizon) {
       const at = this.nextArrival;
       const id = ++this.planned;
+      this.setOffIn.set(id, this.conditions);
       this.carPark.expect(
         { id, profile: profileOf(this.config.seed, id, this.conditions), at },
         this.clock,
@@ -1087,7 +1146,7 @@ export class Store
     for (const { x, y } of this.spills) {
       this.obstructions.push({ x, y, ...DISRUPTION.spill });
     }
-    if (this.conditions.wetFloor) {
+    if (this.floorIsWet()) {
       this.obstructions.push({ ...LAYOUT.entrance, ...DISRUPTION.wetFloor });
     }
     for (const customer of this.customers) {

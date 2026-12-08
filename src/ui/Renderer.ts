@@ -1,4 +1,5 @@
 import { MAP_HEIGHT, SHOP_WIDTH, STEP_SECONDS, STOCK, TILE_SIZE } from '../data';
+import { VEHICLE_LENGTH } from '../sim/CarPark';
 import type { Vehicle, Walker } from '../sim/CarPark';
 import type { Cashier } from '../sim/Cashier';
 import type { Checkout } from '../sim/Checkout';
@@ -246,15 +247,10 @@ export class Renderer {
   /** Extra headwear for staff at Christmas. */
   private staffHat: Pick<Look, 'headwear' | 'santa'> = {};
 
-  private readonly backdrop: Ctx;
-  private backdropKey = '';
-  private backdropMap: TileMap | null = null;
+  /** The surroundings, in the current weather and in whatever it is replacing. */
+  private readonly backdrops = new Map<Weather, { ctx: Ctx; key: string; map: TileMap }>();
 
-  constructor(private readonly ctx: Ctx) {
-    const backdrop = document.createElement('canvas').getContext('2d');
-    if (!backdrop) throw new Error('Canvas 2D is not available');
-    this.backdrop = backdrop;
-  }
+  constructor(private readonly ctx: Ctx) {}
 
   /**
    * `time` is in seconds. It drives the weather and the lights, and stops while paused. `speed` is
@@ -289,21 +285,32 @@ export class Renderer {
     // The surroundings only change when the camera does, so they are kept between frames.
     const { canvas } = ctx;
     const key = [camera.x, camera.y, camera.zoom, canvas.width, canvas.height].join();
-    if (this.backdropKey !== key || this.backdropMap !== map) {
-      this.backdropKey = key;
-      this.backdropMap = map;
-      const target = this.backdrop;
+    const { weather } = store;
+    const backdropIn = (kind: Weather): HTMLCanvasElement => {
+      const kept = this.backdrops.get(kind);
+      if (kept?.key === key && kept.map === map) return kept.ctx.canvas;
+      const target = kept?.ctx ?? document.createElement('canvas').getContext('2d');
+      if (!target) throw new Error('Canvas 2D is not available');
+      this.backdrops.set(kind, { ctx: target, key, map });
       target.canvas.width = canvas.width;
       target.canvas.height = canvas.height;
       lookThroughCamera(target);
-      drawGrounds(target, view, store.config.weather);
+      drawGrounds(target, view, kind);
       onTop(target, 0, 0, 0, () =>
         target.drawImage(floor, 0, 0, map.width * TILE_SIZE, map.height * TILE_SIZE),
       );
       drawBackWalls(target, map);
+      return target.canvas;
+    };
+    for (const kind of this.backdrops.keys()) {
+      const isNeeded = kind === weather.now || (kind === weather.before && weather.ground < 1);
+      if (!isNeeded) this.backdrops.delete(kind);
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(this.backdrop.canvas, 0, 0);
+    if (weather.ground < 1) ctx.drawImage(backdropIn(weather.before), 0, 0);
+    ctx.globalAlpha = weather.ground;
+    ctx.drawImage(backdropIn(weather.now), 0, 0);
+    ctx.globalAlpha = 1;
     lookThroughCamera(ctx);
 
     this.staffHat = store.config.season === Season.Christmas ? SANTA : {};
@@ -352,7 +359,10 @@ export class Renderer {
     for (const part of outside) if (!part.behindGlass) part.draw();
 
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    drawWeather(ctx, store.config.weather, camera, viewport, time);
+    if (weather.sky < 1) {
+      drawWeather(ctx, weather.before, 1 - weather.sky, camera, viewport, time);
+    }
+    drawWeather(ctx, weather.now, weather.sky, camera, viewport, time);
     lookThroughCamera(ctx);
     this.drawSigns(store);
     this.drawThoughts(store);
@@ -549,12 +559,20 @@ export class Renderer {
   /** Vehicles, people and tall things outside, from far to near. */
   private outsideParts(store: Store, view: View): (Drawable & { behindGlass: boolean })[] {
     const { ctx } = this;
-    const { carPark, config } = store;
-    const wet = config.weather === Weather.Rain || config.weather === Weather.Snow;
+    const { carPark, config, weather } = store;
+    const falling = weather.sky > 0.4 ? weather.now : weather.before;
+    const wet = falling === Weather.Rain || falling === Weather.Snow;
+    const bus = carPark.vehicles.find((each) => each.kind === VehicleKind.Bus && each.stopped);
     const parts: (Drawable & { behindGlass: boolean })[] = [];
-    const add = (at: Point, margin: number, draw: () => void, behindGlass = false): void => {
+    const add = (
+      at: Point,
+      margin: number,
+      draw: () => void,
+      behindGlass = false,
+      depth = at.x + at.y,
+    ): void => {
       if (visible(view, project(at.x, at.y), margin)) {
-        parts.push({ depth: at.x + at.y, draw, behindGlass });
+        parts.push({ depth, draw, behindGlass });
       }
     };
     if (this.outdoors?.season !== config.season) {
@@ -602,7 +620,11 @@ export class Renderer {
         (door) => Math.abs(door.x + 1 - walker.position.x) < 2.5,
       );
       const behindGlass = nearDoor && walker.position.y < MAP_HEIGHT + 1.5;
-      add(walker.position, 60, () => drawPerson(ctx, pose, look), behindGlass);
+      // Buses are too long to go by how near their middle is: people at the door are behind them.
+      const { x, y } = walker.position;
+      const isBeside = bus && y < bus.y && Math.abs(x - bus.x) < VEHICLE_LENGTH[bus.kind] / 2 + 0.5;
+      const depth = isBeside ? Math.min(x + y, bus.x + bus.y - 0.01) : x + y;
+      add(walker.position, 60, () => drawPerson(ctx, pose, look), behindGlass, depth);
     }
     return parts.sort((a, b) => a.depth - b.depth);
   }

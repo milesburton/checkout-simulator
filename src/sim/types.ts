@@ -298,7 +298,9 @@ export interface SimConfig {
   deliveriesPerHour: number;
   /** Lorries bringing stock to the stockroom. */
   lorriesPerHour: number;
+  /** At the start of the run, or all the way through if it does not change. */
   weather: Weather;
+  changeableWeather: boolean;
   season: Season;
   event: StoreEvent;
   /** Whether hoarded products are rationed. */
@@ -368,6 +370,19 @@ export interface TrafficStats {
   /** Drivers waiting for a space now, and those who gave up. */
   waiting: number;
   turnedAway: number;
+  /** People who have gone home by bus and by taxi. */
+  tookBus: number;
+  tookTaxi: number;
+}
+
+/** What it is like outside. `sky` and `ground` run from 0 to 1 as one kind of weather replaces another. */
+export interface Sky {
+  now: Weather;
+  before: Weather;
+  sky: number;
+  ground: number;
+  /** The next change, if there is one before the end of the run. */
+  next: { weather: Weather; inSeconds: number } | null;
 }
 
 /** Hourly pay so far, by kind of work. Adds up to totalLaborCost. */

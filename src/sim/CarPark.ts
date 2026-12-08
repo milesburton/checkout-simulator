@@ -49,7 +49,9 @@ export const CAR_PARK = {
   /** Where a police car pulls up, against the kerb just past the exit. */
   policeStop: { x: 30, y: MAP_HEIGHT + 4.1 },
   /** Before the turning into the car park, so a bus holds up whoever wants to turn in. */
-  busStop: { x: -22, y: MAP_HEIGHT + 45.8 },
+  busStop: { x: -27, y: MAP_HEIGHT + 45.8 },
+  /** Just ahead of where the bus stops, so that its front door opens beside the queue. */
+  busShelter: { x: -24, y: MAP_HEIGHT + 40.9 },
   /** Yard beside the stockroom, and the road that leads to it. */
   yard: { left: MAP_WIDTH, right: MAP_WIDTH + 21, top: 9, bottom: 20 },
   serviceRoad: { left: MAP_WIDTH + 13, right: MAP_WIDTH + 19 },
@@ -72,6 +74,9 @@ const PATH_Y = MAP_HEIGHT + 2.4;
 const SPACE_QUEUE: Point = { x: WAY_IN - 5, y: NEAR_LANE };
 /** Footpath from the bus stop, beside the car park. */
 const BUS_PATH = { x: LEFT - 2, y: CAR_PARK.road.top - 0.9 };
+/** Pavement beside the front door of a bus at the stop, and beside the back door of a taxi. */
+const BUS_DOOR: Point = { x: CAR_PARK.busStop.x + 3.5, y: CAR_PARK.road.top + 0.3 };
+const TAXI_DOOR: Point = { x: CAR_PARK.taxiRank.x - 0.6, y: CAR_PARK.taxiRank.y - 1.1 };
 const SERVICE_X = (CAR_PARK.serviceRoad.left + CAR_PARK.serviceRoad.right) / 2;
 const DOCK_Y = (LAYOUT.backRooms.dock.from + LAYOUT.backRooms.dock.to + 1) / 2;
 
@@ -116,6 +121,8 @@ export interface Vehicle {
   stopped: boolean;
   /** A taxi waits for its passenger to get in or out. */
   holding: boolean;
+  /** Passengers, in a bus or a taxi. */
+  aboard: number;
   /** Seconds left of going anyway after waiting too long. */
   pushing: number;
   /** Seconds it has been held up in all. */
@@ -153,6 +160,8 @@ export interface Walker {
   steps: Step[];
   /** Vehicle they get into when they run out of steps. */
   boards: Vehicle | null;
+  /** Getting in, as opposed to on the way there or waiting. */
+  gettingIn: boolean;
   waitsForBus: boolean;
   /** For somebody on their way in: how long they were held up. */
   inbound: { delay: number } | null;
@@ -182,6 +191,9 @@ export class CarPark {
   parked = 0;
   delaySeconds = 0;
   turnedAway = 0;
+  /** People who have gone home by bus and by taxi. */
+  tookBus = 0;
+  tookTaxi = 0;
 
   private readonly rng: Rng;
   private atDoor: Arrival[] = [];
@@ -189,6 +201,10 @@ export class CarPark {
   private inbound: Inbound[] = [];
   /** Vehicles that come into view later on. */
   private scheduled: { at: number; vehicle: Vehicle }[] = [];
+  /** Visitors who came by bus or taxi, and so go home the same way. */
+  private readonly rides = new Map<number, VehicleKind>();
+  /** Seconds until the door of the bus at the stop is free, and how long it has been open. */
+  private busDoor = { busy: 0, open: 0 };
   private nextBus: number = OUTSIDE.firstBus;
   private lorry: Vehicle | null = null;
   private police: { at: number; car: Vehicle | null; gotOut: boolean } | null = null;
@@ -198,7 +214,8 @@ export class CarPark {
 
   constructor(
     private readonly seed: number,
-    private readonly conditions: Conditions,
+    /** Replaced when the weather changes. */
+    public conditions: Conditions,
   ) {
     this.rng = createRng(seed ^ 0x2c1b3c6d);
     // Staff, and people visiting other shops.
@@ -219,12 +236,15 @@ export class CarPark {
     const inTime = (route: readonly Point[]): number => visitor.at - pathLength(route) / pace;
     if (kind === VehicleKind.Taxi && early) {
       const taxi = this.callTaxi(visitor.at - OUTSIDE.drive);
-      const route = taxiRoute(entranceDoor()).reverse();
+      taxi.aboard = 1;
+      this.rides.set(visitor.id, VehicleKind.Taxi);
+      const route = [...taxiRoute(entranceDoor()), TAXI_DOOR].reverse();
       this.inbound.push({ visitor, vehicle: taxi, route, from: 0, pace });
       return;
     }
     if (kind === null || kind === VehicleKind.Taxi) {
       const bus = this.busFor(visitor, pace);
+      if (bus) this.rides.set(visitor.id, VehicleKind.Bus);
       const route = bus?.route ?? this.streetRoute(entranceDoor(), rng);
       this.inbound.push(bus ?? { visitor, vehicle: null, route, from: inTime(route), pace });
       return;
@@ -273,12 +293,17 @@ export class CarPark {
     const vehicle = this.vehicles.find((each) => each.owner === visitor.id) ?? null;
     const walker = this.createWalker(visitor, door, load);
     if (vehicle === null || vehicle.bay === null) {
-      const roll = isCourier || load.trolley ? 1 : this.rng();
+      const cameBy = this.rides.get(visitor.id);
+      this.rides.delete(visitor.id);
+      const { wetRides } = OUTSIDE;
+      const keenness = this.conditions.wetFloor ? wetRides : 1;
+      const roll = isCourier || load.trolley ? Infinity : this.rng() / keenness;
       let route = [...this.streetRoute(door)].reverse();
-      if (roll < OUTSIDE.taxi) {
+      const byTaxi = cameBy ? cameBy === VehicleKind.Taxi : roll < OUTSIDE.taxi;
+      if (byTaxi) {
         walker.boards = this.callTaxi(this.clock);
         route = taxiRoute(door);
-      } else if (roll < OUTSIDE.taxi + OUTSIDE.busHome) {
+      } else if (cameBy === VehicleKind.Bus || roll < OUTSIDE.taxi + OUTSIDE.busHome) {
         walker.waitsForBus = true;
         route = this.busRoute(door);
       }
@@ -401,10 +426,10 @@ export class CarPark {
     for (const { id, steps, inbound } of this.walkers) {
       if (inbound && steps.length === 0) this.atDoor.push({ id, delay: inbound.delay });
     }
-    const busIsIn = this.busIsIn();
     this.walkers = this.walkers.filter(
-      (each) => each.steps.length > 0 || each.boards !== null || (each.waitsForBus && !busIsIn),
+      (each) => each.steps.length > 0 || each.boards !== null || each.waitsForBus,
     );
+    this.loadBus(dt);
 
     const moving = this.vehicles.filter((each) => each.legs.length > 0);
     for (const vehicle of moving) this.drive(vehicle, moving, dt);
@@ -496,7 +521,13 @@ export class CarPark {
     if (this.clock < this.nextBus - lead) return;
     this.nextBus += OUTSIDE.busEvery;
     const bus = this.createVehicle(VehicleKind.Bus);
-    Object.assign(bus, { x: ROAD_ENDS.left, y: NEAR_LANE });
+    const due = this.nextBus - OUTSIDE.busEvery;
+    const forHere = this.inbound.filter((each) => each.onBus && Math.abs(each.from - due) < 1);
+    Object.assign(bus, {
+      x: ROAD_ENDS.left,
+      y: NEAR_LANE,
+      aboard: randomInt(this.rng, ...OUTSIDE.busPassengers) + forHere.length,
+    });
     const wait = randomRange(this.rng, ...OUTSIDE.busStop);
     bus.legs = [
       { to: CAR_PARK.busStop, speed: OUTSIDE.roadSpeed, wait },
@@ -505,8 +536,38 @@ export class CarPark {
     this.vehicles.push(bus);
   }
 
-  private busIsIn(): boolean {
-    return this.vehicles.some((each) => each.kind === VehicleKind.Bus && each.stopped);
+  /** One at a time through the front door: first whoever gets off, then whoever is waiting. */
+  private loadBus(dt: number): void {
+    const bus = this.vehicles.find((each) => each.kind === VehicleKind.Bus && each.stopped);
+    const door = this.busDoor;
+    if (!bus) {
+      Object.assign(door, { busy: 0, open: 0 });
+      return;
+    }
+    door.open += dt;
+    door.busy = Math.max(0, door.busy - dt);
+    const off = this.inbound.filter((each) => each.onBus && each.from <= this.clock);
+    const queue =
+      door.open > OUTSIDE.busLongest
+        ? []
+        : this.walkers.filter((each) => each.waitsForBus && each.steps.length === 0);
+    if (door.busy === 0 && off.length > 0) {
+      const [next] = off;
+      door.busy = OUTSIDE.getOff;
+      bus.aboard = Math.max(0, bus.aboard - 1);
+      this.inbound = this.inbound.filter((each) => each !== next);
+      this.walkIn(next, [BUS_DOOR, ...next.route], this.clock - next.from);
+    } else if (door.busy === 0 && queue.length > 0) {
+      const next = queue.reduce((a, b) => (b.position.x < a.position.x ? b : a));
+      door.busy = OUTSIDE.getOn;
+      next.waitsForBus = false;
+      next.boards = bus;
+      next.gettingIn = true;
+      next.steps = [{ to: { x: BUS_DOOR.x, y: BUS_PATH.y } }, { to: BUS_DOOR }, { wait: 1 }];
+    }
+    // Nobody is left with one foot on the step.
+    bus.holding =
+      off.length > 0 || queue.length > 0 || this.walkers.some((each) => each.boards === bus);
   }
 
   /** Puts somebody on a bus, if one stops at the right time for them. */
@@ -546,32 +607,37 @@ export class CarPark {
       { x: door.x, y: PATH_Y },
       { x: BUS_PATH.x, y: PATH_Y },
       { x: BUS_PATH.x, y: BUS_PATH.y },
-      { x: CAR_PARK.busStop.x - 2.5 + this.rng() * 5, y: BUS_PATH.y + this.rng() * 0.5 },
+      { x: CAR_PARK.busShelter.x + 0.5 + this.rng() * 6, y: BUS_PATH.y - this.rng() * 0.8 },
     ];
   }
 
-  /** People get out once they have parked or their bus or taxi has stopped. */
+  /** People get out once they have parked or their taxi has stopped. Buses are in loadBus. */
   private setOffWalking(clock: number): void {
-    const busIsIn = this.busIsIn();
-    this.inbound = this.inbound.filter(({ visitor, route, vehicle, from, onBus, pace }) => {
-      if (clock < from || (onBus && !busIsIn)) return true;
+    this.inbound = this.inbound.filter((each) => {
+      const { route, vehicle, from, onBus } = each;
+      if (clock < from || onBus) return true;
       let way = route;
       if (vehicle?.kind === VehicleKind.Taxi) {
         if (!vehicle.stopped) return true;
         vehicle.holding = false;
+        vehicle.aboard = 0;
       } else if (vehicle) {
         if (vehicle.bay === null || vehicle.legs.length > 0) return true;
         way = routeFromBay(vehicle.bay);
         this.parked++;
         this.delaySeconds += vehicle.held;
       }
-      const walker = this.createWalker(visitor, way[0], { items: 0 });
-      walker.speed = pace;
-      walker.steps = way.slice(1).map((to) => ({ to }));
-      walker.inbound = { delay: vehicle?.held ?? 0 };
-      this.walkers.push(walker);
+      this.walkIn(each, way, vehicle?.held ?? 0);
       return false;
     });
+  }
+
+  private walkIn({ visitor, pace }: Inbound, way: readonly Point[], delay: number): void {
+    const walker = this.createWalker(visitor, way[0], { items: 0 });
+    walker.speed = pace;
+    walker.steps = way.slice(1).map((to) => ({ to }));
+    walker.inbound = { delay };
+    this.walkers.push(walker);
   }
 
   private walk(walker: Walker, dt: number): void {
@@ -587,9 +653,21 @@ export class CarPark {
         this.policeDriveOff(boards);
         return;
       }
-      if (boards?.kind === VehicleKind.Taxi ? boards.stopped : boards?.legs.length === 0) {
-        if (boards?.kind === VehicleKind.Taxi) boards.holding = false;
-        else if (boards) this.driveOff(boards);
+      if (boards?.kind === VehicleKind.Taxi && !walker.gettingIn) {
+        if (!boards.stopped) return;
+        walker.gettingIn = true;
+        walker.steps = [{ to: TAXI_DOOR }, { wait: OUTSIDE.taxiDoor }];
+      } else if (boards && walker.gettingIn) {
+        boards.aboard++;
+        walker.boards = null;
+        if (boards.kind === VehicleKind.Bus) {
+          this.tookBus++;
+        } else {
+          this.tookTaxi++;
+          boards.holding = false;
+        }
+      } else if (boards?.legs.length === 0) {
+        this.driveOff(boards);
         walker.boards = null;
       }
       return;
@@ -751,6 +829,7 @@ export class CarPark {
       pushing: 0,
       stopped: false,
       holding: false,
+      aboard: 0,
       held: 0,
       searching: null,
     };
@@ -771,6 +850,7 @@ export class CarPark {
       speed: this.paceOf(profile),
       steps: [],
       boards: null,
+      gettingIn: false,
       waitsForBus: false,
       inbound: null,
     };

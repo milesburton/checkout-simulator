@@ -54,9 +54,10 @@ happens to queues, labour, losses and profit.
 
 **Weather and season**
 
-Rain, snow, cold and heat change how many people come, what they buy and how they travel. Christmas
-brings more people, fuller baskets, more thieves and more self-checkout errors. The page opens in
-Christmas mode in December.
+The weather changes during a run, one spell fading into the next, unless you switch that off. The panel
+says what is coming. Rain, snow, cold and heat change how many people come, what they buy and how they
+travel. Christmas brings more people, fuller baskets, more thieves and more self-checkout errors. The
+page opens in Christmas mode in December.
 
 **Panic buying**
 
@@ -69,6 +70,10 @@ per customer rations it.
 Cars, taxis, buses, couriers, lorries, police and pedestrians share one road and can hold each other
 up. Nobody is in the store until they reach the door. Drivers queue for a space when the car park is
 full, get crosser as they wait, and go home if it takes too long. Lorries can be late too.
+
+People get on and off buses one at a time, and into and out of taxis, which wait for them while the
+traffic waits behind. A bus that has stood too long leaves the rest of the queue for the next one. More
+people ride home when it is wet.
 
 There are always 16 checkout positions. The self-checkout ratio sets how many are self-service.
 Manned lanes have a queue each. Self-checkouts stand in two facing rows and share a single queue.
@@ -154,6 +159,7 @@ Everything is in `src/data.ts`:
 | `THEFT`, `POLICE`, `ANGER`         | Thieves, security, police response and tempers           |
 | `DELIVERY`, `OUTSIDE`              | App orders, traffic and how people travel                |
 | `WEATHERS`, `SEASONS`, `EVENTS`    | What weather, Christmas and panic buying change          |
+| `FORECAST`                         | How long spells of weather last, and what can follow     |
 | `PANIC`, `ALARM`                   | Hoarding and rationing, and how police unsettle shoppers |
 | `DISRUPTION`                       | How much incidents slow down people nearby               |
 

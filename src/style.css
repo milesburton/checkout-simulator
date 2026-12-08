@@ -78,6 +78,11 @@ h2 {
   color: var(--ink-soft);
 }
 
+.sky {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
 progress {
   grid-column: 1 / -1;
   width: 100%;
@@ -126,6 +131,10 @@ progress {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.controls .check + label:not(.check) {
+  margin-top: 6px;
 }
 
 .controls .check input {

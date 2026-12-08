@@ -9,6 +9,10 @@ import { FONT, circle, line, rect } from './paint';
 import type { Ctx } from './paint';
 
 const CAR_COLOURS = ['#b9bec2', '#394249', '#e9ebea', '#8c2a2a', '#2f5680', '#7b8287', '#3f5a48'];
+const SKIN = ['#f0c8a4', '#d9a577', '#a8714a', '#6f4a31'];
+const COATS = ['#6b4fa3', '#1f7f86', '#b8443a', '#d08a2c', '#4a5a68'];
+/** Shares no factor with the number of seats, so that everybody gets one of their own. */
+const SEAT_STEP = 5;
 const TAXI_COLOUR = '#1c1e21';
 const POLICE_COLOUR = '#f6f7f5';
 /** Directions that cars are pre-painted in. There can be a hundred of them in view. */
@@ -18,22 +22,22 @@ const sprites = new Map<string, Sprite>();
 /** Draws a vehicle with its middle at (x, y) in tiles. Riders are drawn separately. */
 export function drawVehicle(
   ctx: Ctx,
-  { kind, colour, bay }: Vehicle,
+  { id, kind, colour, bay, aboard }: Vehicle,
   { x, y, heading }: Point & { heading: number },
   time: number,
 ): void {
   if (kind === VehicleKind.Car || kind === VehicleKind.Taxi) {
     const at = project(x, y);
-    carSprite(kind === VehicleKind.Taxi ? TAXI_COLOUR : CAR_COLOURS[colour], heading).draw(
-      ctx,
-      at.x,
-      at.y,
-    );
+    carSprite(
+      kind === VehicleKind.Taxi ? TAXI_COLOUR : CAR_COLOURS[colour],
+      heading,
+      aboard > 0,
+    ).draw(ctx, at.x, at.y);
     return;
   }
   if (kind === VehicleKind.Police) {
     const at = project(x, y);
-    carSprite(POLICE_COLOUR, heading).draw(ctx, at.x, at.y);
+    carSprite(POLICE_COLOUR, heading, false).draw(ctx, at.x, at.y);
     // Blue lights on the way here and while outside, but not for the drive back.
     if (bay !== null) drawBlueLights(ctx, { x, y }, heading, time);
     return;
@@ -41,7 +45,7 @@ export function drawVehicle(
   const origin = project(x, y);
   ctx.save();
   ctx.translate(origin.x, origin.y);
-  if (kind === VehicleKind.Bus) paintBus(ctx, heading);
+  if (kind === VehicleKind.Bus) paintBus(ctx, heading, aboard, id);
   else if (kind === VehicleKind.Lorry) paintLorry(ctx, heading);
   else paintTwoWheeler(ctx, heading, kind === VehicleKind.Moped);
   ctx.restore();
@@ -60,14 +64,14 @@ function drawBlueLights(ctx: Ctx, { x, y }: Point, heading: number, time: number
   circle(ctx, lamp.x, lamp.y, 2.6, '#e6f1ff');
 }
 
-function carSprite(colour: string, heading: number): Sprite {
+function carSprite(colour: string, heading: number, hasPassenger: boolean): Sprite {
   const turns = heading / (Math.PI * 2);
   const step = Math.round((turns - Math.floor(turns)) * HEADINGS) % HEADINGS;
-  const key = `${colour}:${step}`;
+  const key = `${colour}:${step}:${hasPassenger}`;
   let sprite = sprites.get(key);
   if (!sprite) {
     const angle = (step / HEADINGS) * Math.PI * 2;
-    sprite = new Sprite(140, 110, 70, 66, (ctx) => paintCar(ctx, colour, angle));
+    sprite = new Sprite(140, 110, 70, 66, (ctx) => paintCar(ctx, colour, angle, hasPassenger));
     sprites.set(key, sprite);
   }
   return sprite;
@@ -169,7 +173,7 @@ function wheel(ctx: Ctx, x: number, y: number, radius = 8.5): void {
   circle(ctx, x, y, radius * 0.54, '#a9b0b4');
 }
 
-function paintCar(ctx: Ctx, colour: string, heading: number): void {
+function paintCar(ctx: Ctx, colour: string, heading: number, hasPassenger: boolean): void {
   const body = new Body(ctx, heading, VEHICLE_LENGTH[VehicleKind.Car], 1.7);
   const { length, width } = body;
   const cos = Math.cos(heading);
@@ -231,6 +235,10 @@ function paintCar(ctx: Ctx, colour: string, heading: number): void {
       ],
       '#222e35',
     );
+    if (hasPassenger) {
+      const head = body.point(-0.95, side * (foot.side - 0.1), base + 6);
+      circle(ctx, head.x, head.y, 3.4, SKIN[1]);
+    }
     const a = body.point(-0.5, side * top.side, roof);
     const b = body.point(-0.4, side * foot.side, base);
     line(ctx, [a.x, a.y, b.x, b.y], shade(colour, 0.7), 2.2);
@@ -246,10 +254,13 @@ function paintCar(ctx: Ctx, colour: string, heading: number): void {
     shade(colour, 1.08),
   );
   if (colour === POLICE_COLOUR) body.box(-0.65, -0.35, 1.1, roof, 4, '#2a62d8');
-  if (colour === TAXI_COLOUR) body.box(-0.25, 0.1, 0.8, roof, 5, '#ffc22e');
+  if (colour === TAXI_COLOUR) {
+    // The light goes out when the taxi is taken.
+    body.box(-0.25, 0.1, 0.8, roof, 5, hasPassenger ? '#6d5c33' : '#ffc22e');
+  }
 }
 
-function paintBus(ctx: Ctx, heading: number): void {
+function paintBus(ctx: Ctx, heading: number, aboard: number, id: number): void {
   const body = new Body(ctx, heading, VEHICLE_LENGTH[VehicleKind.Bus], 2.4);
   const { length, width } = body;
   const top = 58;
@@ -257,6 +268,14 @@ function paintBus(ctx: Ctx, heading: number): void {
   body.box(-length / 2, length / 2, width, 5, top - 5, '#c0281f');
   body.onSide(top, (forward) => {
     rect(ctx, 8, 8, length * S - 16, 19, '#22303a', 3);
+    const seats = Math.floor((length * S - 40) / 17);
+    for (let i = 0; i < Math.min(aboard, seats); i++) {
+      // Scattered, but everybody keeps the same seat.
+      const seat = (i * SEAT_STEP) % seats;
+      const x = 20 + seat * 17;
+      rect(ctx, x - 6, 21, 12, 6, COATS[(i + id) % COATS.length], 2);
+      circle(ctx, x, 17, 4.4, SKIN[(i * 3 + id) % SKIN.length]);
+    }
     for (let x = 38; x < length * S - 10; x += 34) rect(ctx, x, 8, 2.5, 19, '#c0281f');
     rect(ctx, 0, 31, length * S, 3, '#f2ead6');
     ctx.fillStyle = '#f2ead6';

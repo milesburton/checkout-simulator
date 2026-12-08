@@ -24,6 +24,7 @@
       <section class="clock" aria-label="Simulation clock">
         <output id="clock">00:00</output>
         <span id="run-state">Running</span>
+        <p id="sky" class="sky"></p>
         <progress id="progress" max="1" value="0" aria-label="Run progress"></progress>
       </section>
 
@@ -33,6 +34,10 @@
         <select id="season"></select>
         <label for="weather">Weather</label>
         <select id="weather"></select>
+        <label class="check">
+          <input type="checkbox" id="changeable-weather" />
+          Weather changes during the run
+        </label>
         <label for="event">Event</label>
         <select id="event"></select>
 
@@ -235,6 +240,14 @@
           <div>
             <dt>Drivers who gave up</dt>
             <dd id="stat-turned-away"></dd>
+          </div>
+          <div>
+            <dt>Went home by bus</dt>
+            <dd id="stat-took-bus"></dd>
+          </div>
+          <div>
+            <dt>Went home by taxi</dt>
+            <dd id="stat-took-taxi"></dd>
           </div>
         </dl>
         <h3>Deliveries</h3>

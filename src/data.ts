@@ -35,6 +35,7 @@ export const DEFAULT_CONFIG: Readonly<SimConfig> = {
   deliveriesPerHour: 12,
   lorriesPerHour: 2,
   weather: Weather.Fine,
+  changeableWeather: true,
   season: Season.Normal,
   event: StoreEvent.None,
   purchaseLimit: false,
@@ -290,6 +291,37 @@ export const ALARM = {
   cutShort: 0.3,
 } as const;
 
+/** How the weather changes during a run. */
+export const FORECAST = {
+  /** Seconds that each spell lasts. */
+  spell: [420, 1200],
+  /** Seconds for the sky to change, and for the ground to dry out or turn white. */
+  fade: 60,
+  ground: 240,
+  /** What can follow each kind of weather, and how likely it is. There is no hot spell at Christmas. */
+  next: {
+    [Weather.Fine]: [
+      [Weather.Rain, 5],
+      [Weather.Cold, 2],
+      [Weather.Hot, 2],
+    ],
+    [Weather.Rain]: [
+      [Weather.Fine, 5],
+      [Weather.Cold, 2],
+    ],
+    [Weather.Cold]: [
+      [Weather.Fine, 3],
+      [Weather.Rain, 3],
+      [Weather.Snow, 2],
+    ],
+    [Weather.Snow]: [[Weather.Cold, 1]],
+    [Weather.Hot]: [
+      [Weather.Fine, 3],
+      [Weather.Rain, 2],
+    ],
+  } as Readonly<Record<Weather, readonly (readonly [Weather, number])[]>>,
+} as const;
+
 /** Orders placed through a delivery app and collected by a courier. */
 export const DELIVERY = {
   items: [2, 8],
@@ -350,6 +382,15 @@ export const OUTSIDE = {
   busEvery: 420,
   firstBus: 200,
   busStop: [22, 38],
+  /** Longest that a bus lets more people on, in seconds. The rest wait for the next one. */
+  busLongest: 42,
+  busPassengers: [5, 12],
+  /** Seconds between people getting off and on a bus, and to get into or out of a taxi. */
+  getOff: 1.5,
+  getOn: 2,
+  taxiDoor: 3,
+  /** How many more of them avoid the walk home in the wet. */
+  wetRides: 1.6,
   /** Seconds between cars that are only passing. */
   passers: [6, 20],
   parkedAllDay: 0.12,

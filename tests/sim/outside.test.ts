@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { LANE_COUNT, WAREHOUSE } from '../../src/data';
+import { DEFAULT_CONFIG, LANE_COUNT, WAREHOUSE } from '../../src/data';
 import { conditionsFor } from '../../src/sim/conditions';
 import { Customer } from '../../src/sim/Customer';
+import { forecast } from '../../src/sim/forecast';
 import { Store } from '../../src/sim/Store';
 import {
   Category,
@@ -17,6 +18,7 @@ import {
   Weather,
 } from '../../src/sim/types';
 import type { SimConfig, StoreStats } from '../../src/sim/types';
+import { LAYOUT } from '../../src/tileMap';
 
 function run(config: Partial<SimConfig>, minutes = 60): StoreStats {
   const store = new Store({ durationMinutes: 240, ...config });
@@ -221,6 +223,37 @@ describe('outside', () => {
   });
 });
 
+describe('buses and taxis', () => {
+  it('wait while people get on and off one at a time, and then take them away', () => {
+    const store = new Store({ customersPerMinute: 15, guardians: 3, changeableWeather: false });
+    const { carPark } = store;
+    let boarding = 0;
+    for (let i = 0; i < 36000; i++) {
+      const before = new Map(carPark.walkers.map((each) => [each, each.boards]));
+      const buses = carPark.tookBus;
+      store.advance(0.1);
+      expect(carPark.tookBus - buses).toBeLessThanOrEqual(1);
+      const here = new Set(carPark.walkers);
+      for (const [walker, vehicle] of before) {
+        if (!walker.gettingIn || !vehicle) continue;
+        boarding++;
+        // Nobody vanishes from the pavement: they reach the door of something that has stopped.
+        if (here.has(walker)) {
+          expect(vehicle.stopped).toBe(true);
+          continue;
+        }
+        expect(Math.abs(walker.position.x - vehicle.x)).toBeLessThan(4.5);
+        expect(Math.abs(walker.position.y - vehicle.y)).toBeLessThan(1.6);
+        expect(vehicle.aboard).toBeGreaterThan(0);
+      }
+    }
+    expect(boarding).toBeGreaterThan(0);
+    const { tookBus, tookTaxi } = store.getStats().traffic;
+    expect(tookBus).toBeGreaterThan(10);
+    expect(tookTaxi).toBeGreaterThan(3);
+  });
+});
+
 describe('pace', () => {
   const averageSpeed = (profile: CustomerProfile, season = Season.Normal): number => {
     const store = new Store({ customersPerMinute: 0, season });
@@ -330,12 +363,56 @@ describe('weather and season', () => {
 
   it('change who uses the self-checkouts', () => {
     const lunchShare = (weather: Weather): number => {
-      const store = new Store({ weather, guardians: 3 });
+      const store = new Store({ weather, changeableWeather: false, guardians: 3 });
       store.advance(3600);
       const self = store.departures.filter((each) => each.servedBy === CheckoutKind.Self);
       const lunch = self.filter((each) => each.profile === CustomerProfile.Lunch);
       return lunch.length / self.length;
     };
     expect(lunchShare(Weather.Hot)).toBeGreaterThan(lunchShare(Weather.Snow) + 0.2);
+  });
+
+  it('change during a run, the same way whatever the other settings are', () => {
+    const spells = (config: Partial<SimConfig>): string[] => {
+      const store = new Store({ durationMinutes: 120, ...config });
+      const seen: string[] = [];
+      for (let minute = 0; minute < 120; minute++) {
+        store.advance(60);
+        seen.push(store.weather.now);
+      }
+      return seen;
+    };
+    const usual = spells({ customersPerMinute: 2 });
+    expect(new Set(usual).size).toBeGreaterThan(1);
+    expect(spells({ customersPerMinute: 1, selfCheckoutRatio: 1 })).toEqual(usual);
+    expect(new Set(spells({ customersPerMinute: 1, changeableWeather: false })).size).toBe(1);
+  });
+
+  it('are never hot at Christmas, and only snow when it is already cold', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const config = { ...DEFAULT_CONFIG, seed, season: Season.Christmas, durationMinutes: 240 };
+      const kinds = forecast(config).map((each) => each.weather);
+      expect(kinds).not.toContain(Weather.Hot);
+      kinds.forEach((kind, i) => {
+        if (kind === Weather.Snow) expect(kinds[i - 1]).toBe(Weather.Cold);
+      });
+    }
+  });
+
+  it('take effect when they change, and leave the floor wet for a while', () => {
+    const store = new Store({ weather: Weather.Rain, customersPerMinute: 1 });
+    const raining = store.conditions.deliveries;
+    const notices: string[] = [];
+    store.events.on('notice', ({ text }) => notices.push(text));
+    while (store.weather.now === Weather.Rain) store.advance(1);
+    expect(store.conditions.deliveries).toBeLessThan(raining);
+    expect(store.carPark.conditions).toBe(store.conditions);
+    expect(store.weather.sky).toBeLessThan(0.1);
+    const atDoor = LAYOUT.entrance;
+    const wet = store.speedAt(atDoor);
+    store.advance(300);
+    expect(store.weather.ground).toBe(1);
+    expect(store.speedAt(atDoor)).toBeGreaterThan(wet);
+    expect(notices.length).toBeGreaterThan(0);
   });
 });
