@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('opens with the simulation running', async ({ page }) => {
-  await expect(page).toHaveTitle('Checkout Simulator');
+  await expect(page).toHaveTitle('Supermarket Squeak');
   await expect(page.locator('#run-state')).toHaveText('Running');
   const before = await page.locator('#clock').innerText();
   await page.locator('[data-speed="20"]').click();

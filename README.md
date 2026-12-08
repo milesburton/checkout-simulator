@@ -1,6 +1,9 @@
-# Checkout Simulator
+# Supermarket Squeak
 
 Understanding the dynamics of supermarket customer flow.
+
+**This project is a joke.** It is a supermarket simulation taken much too seriously. Please do not run a
+supermarket with it.
 
 A browser simulation of a supermarket, from the road outside to the stockroom. Shoppers arrive, park,
 fill a basket, queue and pay on an isometric tile map drawn entirely in code. Change the mix of
@@ -132,7 +135,7 @@ The static site is written to `dist/`. Asset paths are relative, so it works fro
 
 ## Deployment
 
-Live at [milesburton.com/checkout-simulator](https://milesburton.com/checkout-simulator/). Every push to
+Live at [milesburton.com/supermarket-squeak](https://milesburton.com/supermarket-squeak/). Every push to
 `main` that passes the checks is deployed to GitHub Pages. The repository is private, but the site is
 public.
 

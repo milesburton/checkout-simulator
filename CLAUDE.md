@@ -1,6 +1,7 @@
-# Checkout Simulator
+# Supermarket Squeak
 
-A browser simulation of supermarket customer flow. `README.md` says what it models.
+A joke project: a browser simulation of supermarket customer flow, taken much too seriously. The humour
+is deadpan. `README.md` says what it models.
 
 ## Stack and commands
 
