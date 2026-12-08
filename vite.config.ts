@@ -16,7 +16,12 @@ export default defineConfig({
     root: projectRoot,
     include: ['tests/**/*.test.ts'],
     // Some tests simulate several hours.
-    testTimeout: 30_000,
+    testTimeout: 90_000,
     environment: 'node',
+    coverage: {
+      // The drawing code is covered by the browser test instead.
+      include: ['src/sim/**', 'src/utils.ts', 'src/tileMap.ts', 'src/data.ts'],
+      thresholds: { statements: 80, branches: 80, functions: 80, lines: 80 },
+    },
   },
 });

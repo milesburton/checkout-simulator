@@ -175,6 +175,7 @@ tracked GitHub issues rather than doing it silently.
 
 ## Deviations
 
-- **No component or browser tests in CI (§1).** The simulation has unit tests. The canvas and the panel
-  are checked by hand in a headless browser before a change is pushed.
+- **Coverage is measured on the simulation only (§1).** It must stay above 80%. The drawing code and the
+  panel have a Playwright smoke test instead, and are checked by eye in screenshots on each pull
+  request (§7).
 - **No backups (§5).** There is nothing to back up outside git.
