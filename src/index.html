@@ -41,7 +41,7 @@
         <label for="event">Event</label>
         <select id="event"></select>
 
-        <label for="customers-per-minute">Customers per minute</label>
+        <label for="customers-per-minute">Customers per minute at the busiest time</label>
         <output for="customers-per-minute" id="customers-per-minute-value"></output>
         <input type="range" id="customers-per-minute" min="1" max="25" step="1" />
 
@@ -52,6 +52,10 @@
         <label for="guardians">Guardians</label>
         <output for="guardians" id="guardians-value"></output>
         <input type="range" id="guardians" min="0" max="6" step="1" />
+
+        <label for="shelf-fillers">Shelf fillers</label>
+        <output for="shelf-fillers" id="shelf-fillers-value"></output>
+        <input type="range" id="shelf-fillers" min="0" max="6" step="1" />
 
         <label for="security">Security guards</label>
         <output for="security" id="security-value"></output>
@@ -65,9 +69,13 @@
         <output for="lorries" id="lorries-value"></output>
         <input type="range" id="lorries" min="0" max="4" step="1" />
 
-        <label for="duration">Simulation length</label>
-        <output for="duration" id="duration-value"></output>
-        <input type="range" id="duration" min="20" max="240" step="10" />
+        <label for="opens-at">Opens at</label>
+        <output for="opens-at" id="opens-at-value"></output>
+        <input type="range" id="opens-at" min="5" max="10" step="1" />
+
+        <label for="closes-at">Closes at</label>
+        <output for="closes-at" id="closes-at-value"></output>
+        <input type="range" id="closes-at" min="16" max="24" step="1" />
 
         <label class="check">
           <input type="checkbox" id="food-to-go" />
@@ -97,12 +105,12 @@
         <h2>View</h2>
         <label for="speed">Speed</label>
         <output for="speed" id="speed-value"></output>
-        <input type="range" id="speed" min="1" max="120" step="1" />
+        <input type="range" id="speed" min="1" max="300" step="1" />
         <div class="buttons speeds" role="group" aria-label="Speed presets">
           <button type="button" data-speed="1">1×</button>
           <button type="button" data-speed="5">5×</button>
-          <button type="button" data-speed="20">20×</button>
           <button type="button" data-speed="60">60×</button>
+          <button type="button" data-speed="300">300×</button>
         </div>
 
         <label for="zoom">Zoom</label>

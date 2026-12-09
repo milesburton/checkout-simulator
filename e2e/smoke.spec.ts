@@ -13,23 +13,26 @@ test.beforeEach(async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
-test('opens with the simulation running', async ({ page }) => {
+test('starts before the doors open, then lets people in', async ({ page }) => {
   await expect(page).toHaveTitle('Checkout Simulator');
-  await expect(page.locator('#run-state')).toHaveText('Running');
-  const before = await page.locator('#clock').innerText();
-  await page.locator('[data-speed="20"]').click();
-  await expect(page.locator('#clock')).not.toHaveText(before);
-  await expect(page.locator('#stat-customers')).not.toHaveText('0');
+  await expect(page.locator('#run-state')).toHaveText('Not open yet');
+  await expect(page.locator('#clock')).toHaveText(/^06:5\d$/);
+  await expect(page.locator('#stat-customers')).toHaveText('0');
+  await page.locator('[data-speed="60"]').click();
+  await expect(page.locator('#run-state')).toHaveText('Open', { timeout: 20_000 });
+  await expect(page.locator('#stat-customers')).not.toHaveText('0', { timeout: 20_000 });
 });
 
-test('applies new settings on Reset and runs to the end', async ({ page }) => {
+test('applies new settings on Reset and runs to closing time', async ({ page }) => {
+  test.setTimeout(180_000);
   await page.locator('#event').selectOption({ label: 'Panic buying (Covid-19)' });
-  await page.locator('#duration').fill('10');
+  await page.locator('#opens-at').fill('10');
+  await page.locator('#closes-at').fill('16');
   await expect(page.locator('#pending')).not.toBeEmpty();
   await page.locator('#reset').click();
   await expect(page.locator('#pending')).toBeEmpty();
-  await page.locator('#speed').fill('120');
-  await expect(page.locator('#run-state')).toHaveText('Run complete', { timeout: 20_000 });
+  await page.locator('[data-speed="300"]').click();
+  await expect(page.locator('#run-state')).toHaveText('Closed for the day', { timeout: 150_000 });
 });
 
 test('shows the version and links to GitHub', async ({ page }) => {

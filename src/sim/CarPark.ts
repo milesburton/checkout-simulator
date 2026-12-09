@@ -1,4 +1,4 @@
-import { MAP_HEIGHT, MAP_WIDTH, OUTSIDE, POLICE, PROFILES } from '../data';
+import { MAP_HEIGHT, MAP_WIDTH, OUTSIDE, POLICE, PROFILES, TRADING } from '../data';
 import { LAYOUT } from '../tileMap';
 import { createRng, followPath, randomInt, randomRange } from '../utils';
 import type { Rng } from '../utils';
@@ -220,7 +220,16 @@ export class CarPark {
   /** People who have gone home by bus and by taxi. */
   tookBus = 0;
   tookTaxi = 0;
+  /** Set until the doors open: anybody who arrives lines up along the shop front. */
+  waitOutside = false;
+  /** People waiting outside for the doors to open, first in line first. */
+  readonly outsideLine: Walker[] = [];
+  /** Most who were waiting at once. */
+  longestLine = 0;
 
+  private letInIn = 0;
+  /** Those let in from the line, on their way through the door. */
+  private readonly letIn = new WeakSet<Walker>();
   private readonly rng: Rng;
   private atDoor: Arrival[] = [];
   private lost: number[] = [];
@@ -472,11 +481,17 @@ export class CarPark {
     this.findSpaces(dt);
     this.setOffWalking(clock);
     for (const walker of this.walkers) this.walk(walker, dt);
-    for (const { id, steps, inbound } of this.walkers) {
-      if (inbound && steps.length === 0) this.atDoor.push({ id, delay: inbound.delay });
+    this.manageLineOutside(dt);
+    const waiting = new Set(this.outsideLine);
+    for (const walker of this.walkers) {
+      const { id, steps, inbound } = walker;
+      if (inbound && steps.length === 0 && !waiting.has(walker)) {
+        this.atDoor.push({ id, delay: inbound.delay });
+      }
     }
     this.walkers = this.walkers.filter(
-      (each) => each.steps.length > 0 || each.boards !== null || each.waitsForBus,
+      (each) =>
+        each.steps.length > 0 || each.boards !== null || each.waitsForBus || waiting.has(each),
     );
     this.loadBus(dt);
 
@@ -562,6 +577,37 @@ export class CarPark {
     if (car.owner !== null) this.lost.push(car.owner);
     car.owner = null;
     return true;
+  }
+
+  /**
+   * Before opening, anybody reaching the door joins a line along the shop front. Once the doors open
+   * they are let in one at a time, and everybody behind shuffles up.
+   */
+  private manageLineOutside(dt: number): void {
+    const line = this.outsideLine;
+    // Latecomers join the back while the line is still going in.
+    if (this.waitOutside || line.length > 0) {
+      const joined = new Set(line);
+      for (const walker of this.walkers) {
+        const atDoor = walker.inbound && walker.steps.length === 0;
+        if (!atDoor || joined.has(walker) || this.letIn.has(walker)) continue;
+        walker.steps = [{ to: lineSpot(line.length) }];
+        line.push(walker);
+      }
+      this.longestLine = Math.max(this.longestLine, line.length);
+    }
+    if (this.waitOutside || line.length === 0) return;
+    this.letInIn -= dt;
+    if (this.letInIn > 0) return;
+    this.letInIn = TRADING.letIn;
+    const next = line.shift();
+    if (next) {
+      this.letIn.add(next);
+      next.steps = [{ to: entranceDoor() }];
+    }
+    line.forEach((walker, place) => {
+      walker.steps = [{ to: lineSpot(place) }];
+    });
   }
 
   private runBuses(): void {
@@ -981,6 +1027,16 @@ function doorway({ x }: Point): Point {
 }
 
 const entranceDoor = (): Point => doorway(LAYOUT.entrance);
+
+/** Where the nth person waits for the doors to open: along the shop front, away from the entrance. */
+function lineSpot(place: number): Point {
+  const perRow = 16;
+  const door = entranceDoor();
+  return {
+    x: door.x + 0.9 * (1 + (place % perRow)),
+    y: MAP_HEIGHT + 0.8 + Math.floor(place / perRow) * 1.1,
+  };
+}
 const exitDoor = (): Point => doorway(LAYOUT.exit);
 
 function pathLength(route: readonly Point[]): number {

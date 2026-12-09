@@ -192,7 +192,8 @@ describe('gathering go-backs', () => {
 });
 
 describe('in a busy store', () => {
-  const busy = { customersPerMinute: 16, guardians: 1, durationMinutes: 120 };
+  // Opens at midday, so that the store is busy from the start.
+  const busy = { opensAt: 12, customersPerMinute: 16, guardians: 1 };
 
   it('loses more custom to walk-outs with self-checkouts than with tills', () => {
     const walkOuts = (selfCheckoutRatio: number): number => {
@@ -222,7 +223,7 @@ describe('in a busy store', () => {
   });
 
   it('puts people who give up on a queue off coming back far more than people who were served', () => {
-    const store = new Store({ ...busy, selfCheckoutRatio: 0.5, guardians: 2 });
+    const store = new Store({ ...busy, selfCheckoutRatio: 0.5 });
     store.advance(3600);
     const lostShare = (group: typeof store.departures): number =>
       group.filter((each) => each.wontReturn).length / group.length;

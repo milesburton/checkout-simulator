@@ -32,11 +32,13 @@ export const SITE = { left: -72, right: 78, top: 0, bottom: 84 } as const;
 export const LANE_COUNT = 16;
 export const MAX_GUARDIANS = 6;
 export const MAX_SECURITY_GUARDS = 4;
+export const MAX_SHELF_FILLERS = 6;
 
 export const DEFAULT_CONFIG: Readonly<SimConfig> = {
   customersPerMinute: 10,
   selfCheckoutRatio: 0.5,
   guardians: 1,
+  shelfFillers: 2,
   foodToGo: true,
   receiptGate: true,
   securityGuards: 1,
@@ -48,14 +50,42 @@ export const DEFAULT_CONFIG: Readonly<SimConfig> = {
   event: StoreEvent.None,
   purchaseLimit: false,
   fuelLimit: false,
-  durationMinutes: 60,
+  opensAt: 7,
+  closesAt: 22,
   seed: 20261208,
 };
 
 /** Simulated seconds per real second when the page loads. A tile is about a metre, so 1 is real life. */
-export const DEFAULT_SPEED = 1;
-/** The page opens this many simulated seconds into the day, so that there is something to see. */
-export const WARM_UP_SECONDS = 480;
+export const DEFAULT_SPEED = 5;
+/** Fastest speed on the slider: a whole trading day in a few minutes. */
+export const MAX_SPEED = 300;
+
+/**
+ * The trading day. A run starts shortly before the doors open, with the first customers queuing
+ * outside, and ends once the last customer has left after closing. Illustrative figures.
+ */
+export const TRADING = {
+  /** Seconds before opening that a run starts. */
+  before: 600,
+  /**
+   * Arrivals in each hour of the day (0 is midnight), as a share of the busiest time. A typical
+   * weekday: quiet first thing, a lunchtime rush, and a bigger peak after work.
+   */
+  footfall: [
+    0.05, 0.03, 0.02, 0.02, 0.03, 0.1, 0.2, 0.35, 0.5, 0.55, 0.65, 0.8, 1, 0.9, 0.65, 0.7, 0.85, 1,
+    0.9, 0.6, 0.4, 0.25, 0.15, 0.08,
+  ],
+  /** Early birds who wait outside for the doors, as a share of the busiest rate. */
+  early: 0.15,
+  /** Seconds between each person let in when the doors open. */
+  letIn: 0.8,
+  /** Lunch shoppers are this many times as common over lunch, and this share as common otherwise. */
+  lunch: { from: 11.5, to: 14, rush: 2.5, otherwise: 0.5 },
+  /** Seconds before closing that customers are told the store is about to close. */
+  announce: 900,
+  /** If the last customers have still not gone this long after closing, the run ends anyway. */
+  overrun: 3 * 3600,
+} as const;
 
 /** Money assumptions, in pounds. Illustrative figures, not sourced from a retailer. */
 export const ECONOMICS = {
@@ -147,6 +177,8 @@ export const WAREHOUSE = {
   makeUpCage: 60,
   readyCages: 3,
   spillsPerHour: 10,
+  /** How often an idle shelf filler looks again for low shelves. */
+  fillerWait: 5,
   /** Seconds after opening that the first lorry docks, and how early one comes into view. */
   firstLorry: 420,
   notice: 100,
@@ -723,6 +755,11 @@ export const PANIC = {
   joinIn: [0.3, 0.85],
   /** Most of each hoarded product that a customer may have when there is a limit. */
   limit: 2,
+  /**
+   * Suppliers cannot keep up, so the stockroom has only this much of a line at opening and each
+   * lorry brings only this much more. However many staff fill shelves, they run out.
+   */
+  shortSupply: { [Category.ToiletRoll]: 60 } as Partial<Record<Category, number>>,
 } as const;
 
 export const CATALOG: readonly CatalogItem[] = [

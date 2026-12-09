@@ -133,7 +133,7 @@ describe('getting about', () => {
   });
 
   it('shows up in the store’s figures', () => {
-    const store = new Store({ seed: 4, selfCheckoutRatio: 0.75 });
+    const store = new Store({ opensAt: 12, seed: 4, selfCheckoutRatio: 0.75 });
     store.advance(3600);
     const { access } = store.getStats();
     expect(access.customers).toBeGreaterThan(20);

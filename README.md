@@ -10,8 +10,9 @@ customer satisfaction.
 
 ![The whole store mid-run: settings on the left, the isometric store, car park and road on the right](docs/screenshots/overview.png)
 
-Choose a mix of manned and self-service checkouts, staffing levels, season and events, then watch
-customers arrive, shop, queue and pay. The panel tracks revenue, labour, shrinkage, net profit,
+Choose a mix of manned and self-service checkouts, staffing levels, opening hours, season and events,
+then watch a whole trading day: from an empty store with a line at the door, through the lunchtime
+and after-work rushes, to closing time. The panel tracks revenue, labour, shrinkage, net profit,
 customer mood and how many customers would not come back.
 
 > **Vibe coded.** This project was built almost entirely by an AI coding assistant (Claude Code)
@@ -20,6 +21,10 @@ customer mood and how many customers would not come back.
 
 ## What it models
 
+- **The trading day:** each run starts ten minutes before opening, with the store empty and early
+  shoppers lining up outside. Footfall rises and falls through the day, with lunchtime and
+  after-work peaks. At closing time the doors shut, shoppers still in the aisles head for the tills,
+  and the run ends when the last one has left.
 - **Checkouts:** 16 positions in any mix of manned lanes and self-checkouts, with age checks,
   bagging errors, missed scans, staff assistance and an optional receipt barrier.
 - **Customers:** different shopping missions, basket sizes, patience and pace. About one in nine uses
@@ -34,12 +39,15 @@ customer mood and how many customers would not come back.
 - **Satisfaction and return business:** every customer has a mood from 0 to 100 that falls as they
   wait and rises when served well. Customers who leave unhappy, or walk out, are counted as lost, along
   with a year of their spending.
-- **Operations:** shelf stock, restocking, deliveries, staff breaks, theft and security.
+- **Operations:** shelf stock, shelf fillers, deliveries, staff breaks, theft and security. Shelf
+  fillers are the same in every setup; cashiers also fill shelves in quiet spells.
 - **Surroundings:** a shared road, car park, buses, taxis and a petrol station.
-- **Conditions:** weather, Christmas trading, panic buying and a fuel crisis, with optional purchase
-  limits.
+- **Conditions:** weather, Christmas trading, panic buying (with suppliers rationing toilet roll) and
+  a fuel crisis, with optional purchase limits.
 
 ## Screenshots
+
+![Shoppers lining up along the shop front before the doors open](docs/screenshots/opening.png)
 
 | Self-checkouts                                                                                                    | Customer mood                                                                      |
 | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -49,18 +57,20 @@ customer mood and how many customers would not come back.
 
 ## Example results
 
-Averages of 8 one-hour runs at 10 customers a minute:
+Averages of 6 full trading days, 07:00 to 22:00, with up to 10 customers a minute at the busiest
+times:
 
-| Checkouts                      | Average queue | Net profit | Walked out | Sales lost to walk-outs | Would not come back |
-| ------------------------------ | ------------- | ---------- | ---------- | ----------------------- | ------------------- |
-| All manned                     | 18 s          | £3,341     | 0          | £10                     | 0.5%                |
-| Half self-service, 3 guardians | 53 s          | £3,337     | 9          | £98                     | 6.1%                |
-| Half self-service, 1 guardian  | 100 s         | £2,805     | 77         | £702                    | 18%                 |
-| All self-service, 3 guardians  | 108 s         | £2,006     | 168        | £2,145                  | 28%                 |
+| Checkouts                      | Average queue | Net profit | Left without buying | Sales lost to walk-outs | Would not come back |
+| ------------------------------ | ------------- | ---------- | ------------------- | ----------------------- | ------------------- |
+| All manned                     | 9 s           | £42,681    | 13                  | £164                    | 0.1%                |
+| Half self-service, 3 guardians | 22 s          | £43,736    | 14                  | £45                     | 1.4%                |
+| Half self-service, 1 guardian  | 57 s          | £42,076    | 300                 | £3,486                  | 9%                  |
+| All self-service, 3 guardians  | 144 s         | £26,744    | 1,939               | £30,119                 | 35%                 |
 
-Queues look shorter in self-service stores than they would otherwise, because many customers leave
-rather than wait. The customers who will not come back after one hour of all-self-service trading
-would have spent about £144,000 over the next year, against £1,500 with manned tills.
+With enough guardians, half self-service does as well as manned tills. Cut the guardians, or the
+tills, and the busy hours undo it: customers walk out rather than wait. The customers who will not
+come back after one day of all-self-service trading would have spent about £2.4 million over the next
+year, against about £6,000 with manned tills.
 
 Wages, margins, error rates, behaviour and how often customers return are illustrative assumptions,
 not retailer data. They are all in [`src/data.ts`](src/data.ts); replace them with your own figures

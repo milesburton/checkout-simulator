@@ -3,14 +3,15 @@ import {
   ISO_HALF_HEIGHT,
   ISO_HALF_WIDTH,
   LANE_COUNT,
+  MAX_SPEED,
   MAX_ZOOM,
   MIN_ZOOM,
-  WARM_UP_SECONDS,
 } from '../data';
 import type { Checkout } from '../sim/Checkout';
 import type { Store } from '../sim/Store';
 import { grievance, moodWord, thoughtFor } from '../sim/thoughts';
 import { conditionsFor } from '../sim/conditions';
+import { clockFace, runStart, tradingSeconds } from '../sim/day';
 import {
   CashierState,
   GuardianState,
@@ -43,11 +44,6 @@ const poundsAndPence = new Intl.NumberFormat('en-GB', { style: 'currency', curre
 function duration(seconds: number): string {
   const whole = Math.round(seconds);
   return `${Math.floor(whole / 60)}m ${String(whole % 60).padStart(2, '0')}s`;
-}
-
-function clockText(seconds: number): string {
-  const whole = Math.floor(seconds);
-  return `${String(Math.floor(whole / 60)).padStart(2, '0')}:${String(whole % 60).padStart(2, '0')}`;
 }
 
 /** Writes only when the text changed, so per-frame updates do not trigger needless layout. */
@@ -84,7 +80,9 @@ export class UI {
     customersPerMinute: element('customers-per-minute', HTMLInputElement),
     selfCheckoutRatio: element('self-ratio', HTMLInputElement),
     guardians: element('guardians', HTMLInputElement),
-    durationMinutes: element('duration', HTMLInputElement),
+    shelfFillers: element('shelf-fillers', HTMLInputElement),
+    opensAt: element('opens-at', HTMLInputElement),
+    closesAt: element('closes-at', HTMLInputElement),
     securityGuards: element('security', HTMLInputElement),
     foodToGo: element('food-to-go', HTMLInputElement),
     receiptGate: element('receipt-gate', HTMLInputElement),
@@ -204,7 +202,6 @@ export class UI {
     this.bindControls();
     this.bindCamera();
     this.buildLegend();
-    store.advance(WARM_UP_SECONDS);
     for (const name of ['scan', 'error', 'guardianArrival', 'alarm'] as const) {
       store.events.on(name, () => this.sound.play(name));
     }
@@ -213,7 +210,7 @@ export class UI {
   private addNotice(text: string, clock: number): void {
     const row = document.createElement('li');
     const time = document.createElement('time');
-    time.textContent = clockText(clock);
+    time.textContent = clockFace(runStart(this.store.config) + clock);
     row.append(time, text);
     this.feed.prepend(row);
     while (this.feed.children.length > 4) this.feed.lastElementChild?.remove();
@@ -234,7 +231,9 @@ export class UI {
     inputs.customersPerMinute.value = String(config.customersPerMinute);
     inputs.selfCheckoutRatio.value = String(config.selfCheckoutRatio);
     inputs.guardians.value = String(config.guardians);
-    inputs.durationMinutes.value = String(config.durationMinutes);
+    inputs.shelfFillers.value = String(config.shelfFillers);
+    inputs.opensAt.value = String(config.opensAt);
+    inputs.closesAt.value = String(config.closesAt);
     inputs.securityGuards.value = String(config.securityGuards);
     inputs.foodToGo.checked = config.foodToGo;
     inputs.receiptGate.checked = config.receiptGate;
@@ -249,6 +248,7 @@ export class UI {
     this.choices.event.value = config.event;
     this.choices.weather.value = config.weather;
     this.choices.season.value = config.season;
+    inputs.speed.max = String(MAX_SPEED);
     inputs.speed.value = String(this.speed);
     this.syncZoom();
 
@@ -258,7 +258,6 @@ export class UI {
       event.preventDefault();
       this.feed.replaceChildren();
       this.store.reset(this.readConfig());
-      this.store.advance(WARM_UP_SECONDS);
       this.setPaused(false);
       this.showSettings();
     });
@@ -268,6 +267,7 @@ export class UI {
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-speed]')) {
       button.addEventListener('click', () => {
         this.speed = Number(button.dataset.speed);
+        inputs.speed.max = String(MAX_SPEED);
         inputs.speed.value = String(this.speed);
         this.showSettings();
       });
@@ -349,6 +349,7 @@ export class UI {
       customersPerMinute: this.inputs.customersPerMinute.valueAsNumber,
       selfCheckoutRatio: this.inputs.selfCheckoutRatio.valueAsNumber,
       guardians: this.inputs.guardians.valueAsNumber,
+      shelfFillers: this.inputs.shelfFillers.valueAsNumber,
       securityGuards: this.inputs.securityGuards.valueAsNumber,
       foodToGo: this.inputs.foodToGo.checked,
       receiptGate: this.inputs.receiptGate.checked,
@@ -360,7 +361,8 @@ export class UI {
       changeableWeather: this.inputs.changeableWeather.checked,
       season: this.choices.season.value as Season,
       event: this.choices.event.value as StoreEvent,
-      durationMinutes: this.inputs.durationMinutes.valueAsNumber,
+      opensAt: this.inputs.opensAt.valueAsNumber,
+      closesAt: this.inputs.closesAt.valueAsNumber,
     };
   }
 
@@ -384,8 +386,10 @@ export class UI {
     show(this.inputs.lorriesPerHour, String(next.lorriesPerHour));
     show(this.inputs.selfCheckoutRatio, `${selfLanes} of ${LANE_COUNT} lanes`);
     show(this.inputs.guardians, String(next.guardians));
+    show(this.inputs.shelfFillers, String(next.shelfFillers));
     show(this.inputs.securityGuards, String(next.securityGuards));
-    show(this.inputs.durationMinutes, `${next.durationMinutes} min`);
+    show(this.inputs.opensAt, clockFace(next.opensAt * 3600));
+    show(this.inputs.closesAt, clockFace(next.closesAt * 3600));
     show(this.inputs.speed, this.speed === 1 ? 'Real time' : `${this.speed}×`);
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-speed]')) {
       button.setAttribute('aria-pressed', String(Number(button.dataset.speed) === this.speed));
@@ -435,8 +439,9 @@ export class UI {
 
   private renderStats(): void {
     const stats = this.store.getStats();
-    setText(this.clock, clockText(stats.clockSeconds));
-    setText(this.runState, stats.finished ? 'Run complete' : this.paused ? 'Paused' : 'Running');
+    setText(this.clock, clockFace(stats.day.timeOfDay));
+    const state = stats.finished ? 'Closed for the day' : stats.day.phase;
+    setText(this.runState, this.paused && !stats.finished ? 'Paused' : state);
     const { now, next } = this.store.weather;
     const change =
       next && `, ${next.weather.toLowerCase()} in ${Math.ceil(next.inSeconds / 60)} min`;
@@ -445,7 +450,7 @@ export class UI {
       this.shownWeather = now;
       this.showSettings();
     }
-    this.progress.value = stats.clockSeconds / (this.store.config.durationMinutes * 60);
+    this.progress.value = stats.clockSeconds / tradingSeconds(this.store.config);
 
     setText(this.stats.profit, pounds.format(stats.netProfit));
     this.stats.profit.classList.toggle('negative', stats.netProfit < 0);

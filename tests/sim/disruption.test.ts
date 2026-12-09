@@ -21,7 +21,8 @@ import type { Tile } from '../../src/tileMap';
 
 /** Runs a store second by second, calling `check` after each. */
 function watch(config: Partial<SimConfig>, seconds: number, check: (store: Store) => void): Store {
-  const store = new Store({ durationMinutes: 240, ...config });
+  // Opens at midday, so that the store is busy from the start.
+  const store = new Store({ opensAt: 12, ...config });
   for (let i = 0; i < seconds; i++) {
     store.advance(1);
     check(store);
@@ -174,7 +175,7 @@ describe('theft', () => {
 
   it('costs more without security guards', () => {
     const stolen = (securityGuards: number): number => {
-      const store = new Store({ securityGuards, customersPerMinute: 2, durationMinutes: 240 });
+      const store = new Store({ securityGuards, customersPerMinute: 2 });
       store.advance(14400);
       return store.getStats().security.stolen;
     };

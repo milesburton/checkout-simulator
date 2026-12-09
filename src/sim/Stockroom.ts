@@ -3,11 +3,15 @@ import { LAYOUT } from '../tileMap';
 import type { Tile, TileMap } from '../tileMap';
 import { clamp, followPath, randomChoice, randomInt, randomRange } from '../utils';
 import type { Rng } from '../utils';
-import { PalletLoad, TileType, WarehouseState } from './types';
+import { Category, PalletLoad, TileType, WarehouseState } from './types';
 import type { StaffJob } from './jobs';
 import type { Point } from './types';
 
 type Section = keyof typeof WAREHOUSE.capacity;
+
+export function sectionFor(category: Category | undefined): Section {
+  return category === Category.Frozen ? 'frozen' : 'ambient';
+}
 
 /** What is in the back, waiting to go out on the shelves. Frozen goods have their own freezer. */
 export class Stockroom {
@@ -17,6 +21,8 @@ export class Stockroom {
   };
   /** Cages made up in advance, which saves whoever restocks next some time. */
   readyCages = 0;
+  /** Lines that suppliers are rationing, and how many of each are in the back. */
+  readonly scarce = new Map<Category, number>();
 
   private readonly racks: Record<Section, Tile[]> = { ambient: [], frozen: [] };
 
@@ -36,17 +42,37 @@ export class Stockroom {
     return this.items[section] + WAREHOUSE.palletSize <= WAREHOUSE.capacity[section];
   }
 
-  /** Takes up to `wanted` items. Returns how many there were. */
-  take(section: Section, wanted: number): number {
-    const taken = Math.min(wanted, Math.floor(this.items[section]));
+  /** Whether there is anything in the back to fill a shelf of this category with. */
+  has(category: Category | undefined): boolean {
+    return this.items[sectionFor(category)] >= 1 && this.rationed(category) >= 1;
+  }
+
+  /** Takes up to `wanted` items for shelves of this category. Returns how many there were. */
+  take(category: Category | undefined, wanted: number): number {
+    const section = sectionFor(category);
+    const taken = Math.min(wanted, Math.floor(this.items[section]), this.rationed(category));
     this.items[section] -= taken;
+    this.ration(category, -taken);
     this.showOnRacks();
     return taken;
   }
 
-  add(section: Section, items: number): void {
+  /** Puts items back, or stocks the stockroom. With a category, they are of that line. */
+  add(section: Section, items: number, category?: Category): void {
     this.items[section] = Math.min(WAREHOUSE.capacity[section], this.items[section] + items);
+    this.ration(category, items);
     this.showOnRacks();
+  }
+
+  /** How much of a rationed line is in the back: unlimited for anything else. */
+  private rationed(category: Category | undefined): number {
+    const left = category === undefined ? undefined : this.scarce.get(category);
+    return left === undefined ? Infinity : Math.floor(left);
+  }
+
+  private ration(category: Category | undefined, change: number): void {
+    const left = category === undefined ? undefined : this.scarce.get(category);
+    if (category !== undefined && left !== undefined) this.scarce.set(category, left + change);
   }
 
   /** Racks empty one after another, so that the stockroom looks as full as it is. */
@@ -96,6 +122,8 @@ export interface WarehouseWorld {
   spillMopped(spill: Spill): void;
   /** Shopping somebody left behind, to put back or throw away. */
   claimGoBack(): StaffJob | null;
+  /** Low shelves to fill from the stockroom, when there is no lorry to see to. */
+  claimShelfRestock(): StaffJob | null;
 }
 
 const ROUTINE: ReadonlySet<WarehouseState> = new Set([
@@ -105,7 +133,8 @@ const ROUTINE: ReadonlySet<WarehouseState> = new Set([
 
 /**
  * Takes full pallets off the lorry with a pump truck, and empty ones back to it. Between lorries they
- * mop up spills, clean the store, and make up cages for whoever restocks next.
+ * mop up spills, fill low shelves on the shop floor, clean the store, and make up cages for whoever
+ * restocks next.
  */
 export class WarehouseWorker {
   readonly position: Point;
@@ -114,16 +143,25 @@ export class WarehouseWorker {
 
   private pallet = PalletLoad.Full;
   private spill: Spill | null = null;
-  /** A go-back they are clearing up. */
+  /** A go-back they are clearing up, or shelves they are filling. */
   job: StaffJob | null = null;
   private path: Point[] = [];
   private timer = 0;
+  private readonly home: Point;
 
+  /**
+   * `onShopFloor` makes them a shelf filler: they fill shelves and clear up go-backs, and leave
+   * lorries, spills and cages to the warehouse team.
+   */
   constructor(
     readonly id: number,
     private readonly rng: Rng,
+    readonly onShopFloor = false,
   ) {
-    this.position = { ...LAYOUT.backRooms.warehouseStaff[id] };
+    const spots = LAYOUT.backRooms.warehouseStaff;
+    const spot = spots[id % spots.length];
+    this.home = { x: spot.x + (onShopFloor ? 1 + Math.floor(id / spots.length) : 0), y: spot.y };
+    this.position = { ...this.home };
   }
 
   /** At work on the spot, rather than on the way there. */
@@ -191,11 +229,22 @@ export class WarehouseWorker {
   }
 
   private findWork(world: WarehouseWorld, lorry: LorryVisit | null): void {
+    if (this.onShopFloor) {
+      const goBack = world.claimGoBack();
+      const restock = goBack ? null : world.claimShelfRestock();
+      this.job = goBack ?? restock;
+      if (goBack) this.state = WarehouseState.ClearingUp;
+      else if (restock) this.state = WarehouseState.Restocking;
+      // Nothing to do: back to the stockroom to wait for shelves to go low.
+      else this.goTo(world.map, WarehouseState.Idle, this.home, WAREHOUSE.fillerWait);
+      return;
+    }
     const { map, stockroom, spills } = world;
     const spill = spills.find((each) => !each.claimed);
     // With a lorry in, only one of the team can be spared for the shop floor.
     const spare = !lorry || this.id === 0;
     const goBack = spare && !spill ? world.claimGoBack() : null;
+    const restock = !spill && !goBack && !lorry ? world.claimShelfRestock() : null;
     if (spill && spare) {
       spill.claimed = true;
       this.spill = spill;
@@ -206,6 +255,9 @@ export class WarehouseWorker {
     } else if (lorry) {
       this.pallet = lorry.nextPallet();
       this.goTo(map, WarehouseState.Unloading, this.dock(), WAREHOUSE.lift);
+    } else if (restock) {
+      this.job = restock;
+      this.state = WarehouseState.Restocking;
     } else if (stockroom.readyCages < WAREHOUSE.readyCages && this.rng() < 0.4) {
       const { loading } = LAYOUT.backRooms;
       const beside = { x: loading.x + 1 + this.id, y: loading.y };
