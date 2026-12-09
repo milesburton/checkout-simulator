@@ -8,9 +8,11 @@ import {
   MIN_ZOOM,
   SITE,
   TIMING,
+  TRADING,
   WAREHOUSE,
 } from '../../src/data';
 import { Store } from '../../src/sim/Store';
+import { footfallAt, runStart, tradingSeconds } from '../../src/sim/day';
 import { CheckoutKind, CheckoutPhase, CustomerProfile } from '../../src/sim/types';
 import { screenToWorld, unproject } from '../../src/utils';
 
@@ -27,13 +29,13 @@ describe('clock', () => {
     expect(store.clock).toBeCloseTo(0.3);
   });
 
-  it('stops at the end of the run and says so once', () => {
-    const store = new Store({ durationMinutes: 1 });
+  it('stops at closing time when the store is empty, and says so once', () => {
+    const store = new Store({ customersPerMinute: 0, opensAt: 7, closesAt: 8 });
     const finished = vi.fn();
     store.events.on('finished', finished);
-    store.advance(500);
-    store.advance(500);
-    expect(store.clock).toBe(60);
+    store.advance(3000);
+    store.advance(3000);
+    expect(store.clock).toBeCloseTo(tradingSeconds(store.config));
     expect(store.getStats().finished).toBe(true);
     expect(finished).toHaveBeenCalledTimes(1);
   });
@@ -48,12 +50,25 @@ describe('clock', () => {
 });
 
 describe('arrivals', () => {
-  it('spawns customers at roughly the configured rate', () => {
-    const store = new Store({ customersPerMinute: 10 });
-    store.advance(3600);
-    const { totalCustomers } = store.getStats();
-    expect(totalCustomers).toBeGreaterThan(520);
-    expect(totalCustomers).toBeLessThan(680);
+  it('follows the footfall through the day, at the configured rate at the busiest time', () => {
+    const store = new Store({ customersPerMinute: 10, changeableWeather: false });
+    const byHour: number[] = Array.from({ length: 24 }, () => 0);
+    store.events.on('customerEntered', () => {
+      byHour[Math.floor(store.timeOfDay / 3600)]++;
+    });
+    store.advance(24 * 3600);
+    expect(store.finished).toBe(true);
+    let expected = 0;
+    for (let t = runStart(store.config); t < store.config.closesAt * 3600; t += 60) {
+      expected += 10 * footfallAt(t, store.config);
+    }
+    const total = byHour.reduce((sum, each) => sum + each, 0);
+    expect(total).toBeGreaterThan(expected * 0.9);
+    expect(total).toBeLessThan(expected * 1.1);
+    expect(byHour[12]).toBeGreaterThan(byHour[7] * 2);
+    expect(byHour[17]).toBeGreaterThan(byHour[20] * 2);
+    // Nobody gets in before the doors open or after they shut.
+    expect(byHour[6] + byHour[22] + byHour[23]).toBe(0);
   });
 
   it('spawns nobody at a rate of zero', () => {
@@ -64,8 +79,8 @@ describe('arrivals', () => {
 
   it('sends in the same people whatever the checkout mix is', () => {
     const people = (selfCheckoutRatio: number): string[] => {
-      const store = new Store({ selfCheckoutRatio });
-      store.advance(60);
+      const store = new Store({ opensAt: 12, selfCheckoutRatio });
+      store.advance(TRADING.before + 60);
       return store.customers.map(
         (each) => `${each.enteredAt} ${each.profile} ${each.basket.map((item) => item.id).join()}`,
       );
@@ -93,7 +108,12 @@ describe('queues', () => {
   });
 
   it('feeds every self-checkout from the one queue', () => {
-    const store = new Store({ customersPerMinute: 12, selfCheckoutRatio: 1, guardians: 4 });
+    const store = new Store({
+      opensAt: 12,
+      customersPerMinute: 12,
+      selfCheckoutRatio: 1,
+      guardians: 4,
+    });
     expect(new Set(store.checkouts.map((checkout) => checkout.line)).size).toBe(1);
     store.advance(1800);
     for (const checkout of store.checkouts) expect(checkout.busySeconds).toBeGreaterThan(0);
@@ -111,7 +131,12 @@ describe('queues', () => {
   });
 
   it('loses customers when demand far exceeds capacity', () => {
-    const store = new Store({ customersPerMinute: 25, selfCheckoutRatio: 1, guardians: 1 });
+    const store = new Store({
+      opensAt: 12,
+      customersPerMinute: 25,
+      selfCheckoutRatio: 1,
+      guardians: 1,
+    });
     store.advance(3600);
     expect(store.getStats().customersAbandoned).toBeGreaterThan(50);
   });
@@ -120,8 +145,8 @@ describe('queues', () => {
 describe('food to go', () => {
   it('changes where lunch is found, not who comes or what they buy', () => {
     const baskets = (foodToGo: boolean): string[] => {
-      const store = new Store({ foodToGo });
-      store.advance(60);
+      const store = new Store({ opensAt: 12, foodToGo });
+      store.advance(TRADING.before + 60);
       return store.customers.map((each) => each.basket.map((item) => item.id).join());
     };
     expect(baskets(true).length).toBeGreaterThan(3);
@@ -195,9 +220,11 @@ describe('getStats', () => {
     const guardians = 2 * ECONOMICS.guardianPerHour;
     const security = ECONOMICS.securityPerHour;
     const warehouse = WAREHOUSE.staff * ECONOMICS.warehousePerHour;
-    // Filling shelves is paid at the lower shop-floor rate.
-    const floorHours = stats.wages.shopFloor / ECONOMICS.shopFloorPerHour;
-    expect(floorHours).toBeGreaterThan(0);
+    // Filling shelves is paid at the lower shop-floor rate: the shelf fillers all the time, and
+    // cashiers for the time they spend away from their tills doing it.
+    const fillers = DEFAULT_CONFIG.shelfFillers;
+    const floorHours = stats.wages.shopFloor / ECONOMICS.shopFloorPerHour - fillers;
+    expect(floorHours).toBeGreaterThanOrEqual(0);
     const tills = (8 - floorHours) * ECONOMICS.cashierPerHour;
     // And somebody is always on the petrol station kiosk.
     const kiosk = ECONOMICS.cashierPerHour;

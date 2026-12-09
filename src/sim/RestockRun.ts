@@ -2,10 +2,11 @@ import { STAFF, STOCK } from '../data';
 import { LAYOUT } from '../tileMap';
 import type { Tile, TileMap } from '../tileMap';
 import { followPath } from '../utils';
+import { sectionFor } from './Stockroom';
 import type { Stockroom } from './Stockroom';
 import { Carried } from './jobs';
 import type { StaffJob } from './jobs';
-import { Category } from './types';
+import type { Category } from './types';
 import type { Point } from './types';
 
 enum Phase {
@@ -21,6 +22,7 @@ export class RestockRun implements StaffJob {
   readonly sign = 'Restocking';
   load = 0;
   readonly section: 'ambient' | 'frozen';
+  private readonly category: Category | undefined;
 
   private phase = Phase.Fetching;
   private path: Point[] | null = null;
@@ -31,7 +33,8 @@ export class RestockRun implements StaffJob {
     private readonly shelves: Tile[],
     private readonly stockroom: Stockroom,
   ) {
-    this.section = shelves[0].category === Category.Frozen ? 'frozen' : 'ambient';
+    this.category = shelves[0].category;
+    this.section = sectionFor(this.category);
   }
 
   private get loadingSpot(): Point {
@@ -74,7 +77,7 @@ export class RestockRun implements StaffJob {
       case Phase.Loading:
         this.timer -= dt;
         if (this.timer <= 0) {
-          this.load = this.stockroom.take(this.section, STOCK.cageSize);
+          this.load = this.stockroom.take(this.category, STOCK.cageSize);
           this.headToNextShelf(position, map);
         }
         break;
@@ -85,7 +88,7 @@ export class RestockRun implements StaffJob {
         this.fillShelf(position, dt, map);
         break;
       case Phase.Returning:
-        this.stockroom.add(this.section, this.load);
+        this.stockroom.add(this.section, this.load, this.category);
         this.load = 0;
         return true;
     }

@@ -475,6 +475,19 @@ export class Customer {
     return { left: false, lost: value(skipped) };
   }
 
+  /**
+   * The store is closing: anybody still shopping finishes what they are doing and goes to pay.
+   * Returns the retail value of what they will now not buy.
+   */
+  hurryForClosing(): number {
+    const shopping =
+      this.state === CustomerState.WalkingToShelf || this.state === CustomerState.Browsing;
+    if (!shopping) return 0;
+    const skipped = this.stops.splice(1).flatMap((stop) => stop.items);
+    for (const item of skipped) this.basket.splice(this.basket.indexOf(item), 1);
+    return skipped.reduce((sum, item) => sum + item.price, 0);
+  }
+
   /** Decides what happens when the next item goes over the scanner. */
   rollScan(kind: CheckoutKind, guardians: number, hasGate = false): ScanOutcome {
     const roll = this.rng();

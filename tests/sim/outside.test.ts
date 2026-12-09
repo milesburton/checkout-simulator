@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CONFIG, LANE_COUNT, WAREHOUSE } from '../../src/data';
+import {
+  DEFAULT_CONFIG,
+  ECONOMICS,
+  LANE_COUNT,
+  SHOP_WIDTH,
+  TRADING,
+  WAREHOUSE,
+} from '../../src/data';
 import { conditionsFor } from '../../src/sim/conditions';
 import { Customer } from '../../src/sim/Customer';
 import { forecast } from '../../src/sim/forecast';
@@ -21,7 +28,8 @@ import type { SimConfig, StoreStats } from '../../src/sim/types';
 import { LAYOUT } from '../../src/tileMap';
 
 function run(config: Partial<SimConfig>, minutes = 60): StoreStats {
-  const store = new Store({ durationMinutes: 240, ...config });
+  // Opens at midday, so that the store is busy from the start.
+  const store = new Store({ opensAt: 12, ...config });
   store.advance(minutes * 60);
   return store.getStats();
 }
@@ -118,7 +126,8 @@ describe('stockroom', () => {
     const seen = new Map<WarehouseState, number>();
     for (let i = 0; i < 3600; i++) {
       store.advance(1);
-      for (const { state } of store.warehouseWorkers) seen.set(state, (seen.get(state) ?? 0) + 1);
+      const team = store.warehouseWorkers.filter((worker) => !worker.onShopFloor);
+      for (const { state } of team) seen.set(state, (seen.get(state) ?? 0) + 1);
     }
     for (const job of [
       WarehouseState.Cleaning,
@@ -135,7 +144,7 @@ describe('stockroom', () => {
 
   it('keeps frozen goods apart', () => {
     const store = new Store({ lorriesPerHour: 0 });
-    store.stockroom.take('frozen', Infinity);
+    store.stockroom.take(Category.Frozen, Infinity);
     for (const shelf of store.map.shelves) {
       if (shelf.category === Category.Frozen) shelf.stock = 0;
     }
@@ -155,7 +164,7 @@ describe('stockroom', () => {
 
 describe('outside', () => {
   it('brings people to the door on time and takes them away again', () => {
-    const store = new Store({ durationMinutes: 240, deliveriesPerHour: 30 });
+    const store = new Store({ opensAt: 12, deliveriesPerHour: 30 });
     const seen = new Set<VehicleKind>();
     let nearDoor = 0;
     let entered = 0;
@@ -185,9 +194,13 @@ describe('outside', () => {
   });
 
   it('does not jam, even when very busy', () => {
-    const store = new Store({ customersPerMinute: 25, guardians: 4, selfCheckoutRatio: 0.5 });
+    const store = new Store({
+      opensAt: 12,
+      customersPerMinute: 25,
+      guardians: 4,
+      selfCheckoutRatio: 0.5,
+    });
     store.advance(3600);
-    store.config.durationMinutes = 120;
     store.config.customersPerMinute = 0;
     store.advance(3000);
     const { vehicles, walkers } = store.carPark;
@@ -198,7 +211,7 @@ describe('outside', () => {
   });
 
   it('lets nobody in who is still parking', () => {
-    const store = new Store({ customersPerMinute: 15 });
+    const store = new Store({ opensAt: 12, customersPerMinute: 15 });
     store.events.on('customerEntered', ({ id }) => {
       const car = store.carPark.vehicles.find((each) => each.owner === id);
       if (car) expect(car.legs).toHaveLength(0);
@@ -217,7 +230,7 @@ describe('outside', () => {
   });
 
   it('holds traffic up behind a bus', () => {
-    const store = new Store({ customersPerMinute: 15 });
+    const store = new Store({ opensAt: 12, customersPerMinute: 15 });
     let stuck = 0;
     for (let i = 0; i < 3600; i++) {
       store.advance(1);
@@ -302,7 +315,7 @@ describe('panic buying', () => {
   const minutesWithout = (config: Partial<SimConfig>, seeds = [1, 2]): number => {
     let minutes = 0;
     for (const seed of seeds) {
-      const store = new Store({ guardians: 3, seed, ...config });
+      const store = new Store({ opensAt: 12, guardians: 3, seed, ...config });
       for (let i = 0; i < 60; i++) {
         store.advance(60);
         if (store.getStats().toiletRollFill < 0.02) minutes++;
@@ -316,6 +329,15 @@ describe('panic buying', () => {
     expect(minutesWithout({}, [1])).toBe(0);
     expect(panic).toBeGreaterThan(10);
     expect(minutesWithout({ event, purchaseLimit: true })).toBeLessThan(panic);
+  });
+
+  it('runs short in the stockroom, however many staff fill shelves', () => {
+    const store = new Store({ event, shelfFillers: 6 });
+    expect(store.stockroom.has(Category.ToiletRoll)).toBe(true);
+    store.stockroom.take(Category.ToiletRoll, Infinity);
+    expect(store.stockroom.has(Category.ToiletRoll)).toBe(false);
+    expect(store.stockroom.has(Category.Grocery)).toBe(true);
+    expect(new Store().stockroom.take(Category.ToiletRoll, 500)).toBe(500);
   });
 
   it('feeds on empty shelves', () => {
@@ -368,7 +390,7 @@ describe('weather and season', () => {
 
   it('change who uses the self-checkouts', () => {
     const lunchShare = (weather: Weather): number => {
-      const store = new Store({ weather, changeableWeather: false, guardians: 3 });
+      const store = new Store({ opensAt: 12, weather, changeableWeather: false, guardians: 3 });
       store.advance(3600);
       const self = store.departures.filter((each) => each.servedBy === CheckoutKind.Self);
       const lunch = self.filter((each) => each.profile === CustomerProfile.Lunch);
@@ -379,7 +401,8 @@ describe('weather and season', () => {
 
   it('change during a run, the same way whatever the other settings are', () => {
     const spells = (config: Partial<SimConfig>): string[] => {
-      const store = new Store({ durationMinutes: 120, ...config });
+      // Opens at midday, so that the store is busy from the start.
+      const store = new Store({ opensAt: 12, ...config });
       const seen: string[] = [];
       for (let minute = 0; minute < 120; minute++) {
         store.advance(60);
@@ -395,7 +418,7 @@ describe('weather and season', () => {
 
   it('are never hot at Christmas, and only snow when it is already cold', () => {
     for (let seed = 1; seed <= 200; seed++) {
-      const config = { ...DEFAULT_CONFIG, seed, season: Season.Christmas, durationMinutes: 240 };
+      const config = { ...DEFAULT_CONFIG, seed, season: Season.Christmas };
       const kinds = forecast(config).map((each) => each.weather);
       expect(kinds).not.toContain(Weather.Hot);
       kinds.forEach((kind, i) => {
@@ -419,5 +442,32 @@ describe('weather and season', () => {
     expect(store.weather.ground).toBe(1);
     expect(store.speedAt(atDoor)).toBeGreaterThan(wet);
     expect(notices.length).toBeGreaterThan(0);
+  });
+});
+
+describe('shelf fillers', () => {
+  it('keep a store with no cashiers stocked, and are paid at the shop-floor rate', () => {
+    const fill = (shelfFillers: number) => {
+      const store = new Store({ opensAt: 12, selfCheckoutRatio: 1, guardians: 3, shelfFillers });
+      store.advance(TRADING.before + 3 * 3600);
+      return store.getStats();
+    };
+    const without = fill(0);
+    const withTwo = fill(2);
+    expect(withTwo.shelfFill).toBeGreaterThan(without.shelfFill + 0.2);
+    expect(withTwo.missedSales).toBeLessThan(without.missedSales);
+    expect(withTwo.wages.shopFloor).toBeGreaterThan(2 * 3 * ECONOMICS.shopFloorPerHour);
+    expect(withTwo.wages.warehouse).toBeCloseTo(without.wages.warehouse);
+  });
+
+  it('wait in the stockroom when no shelf needs filling', () => {
+    const store = new Store({ customersPerMinute: 0, deliveriesPerHour: 0 });
+    store.advance(1800);
+    const fillers = store.warehouseWorkers.filter((worker) => worker.onShopFloor);
+    expect(fillers).toHaveLength(DEFAULT_CONFIG.shelfFillers);
+    for (const filler of fillers) {
+      expect(filler.job).toBeNull();
+      expect(filler.position.x).toBeGreaterThan(SHOP_WIDTH);
+    }
   });
 });

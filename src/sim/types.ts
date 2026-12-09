@@ -233,6 +233,7 @@ export enum WarehouseState {
   Cleaning = 'Cleaning',
   MakingUpCage = 'Making up a cage for the shop floor',
   ClearingUp = 'Clearing up shopping left behind',
+  Restocking = 'Filling shelves on the shop floor',
 }
 
 export enum PalletLoad {
@@ -334,6 +335,8 @@ export interface SimConfig {
   /** Share of checkout positions that are self-service, 0 to 1. */
   selfCheckoutRatio: number;
   guardians: number;
+  /** Shop-floor staff who only fill shelves and clear up, the same whoever is on the tills. */
+  shelfFillers: number;
   /** Sandwiches, drinks and snacks in one place by the door, instead of spread round the store. */
   foodToGo: boolean;
   /** Whether self-checkout customers must scan a receipt to get out. */
@@ -352,8 +355,9 @@ export interface SimConfig {
   purchaseLimit: boolean;
   /** Whether each driver may only buy so much fuel. */
   fuelLimit: boolean;
-  /** Length of the run in simulated minutes. */
-  durationMinutes: number;
+  /** Opening and closing time, in hours since midnight. */
+  opensAt: number;
+  closesAt: number;
   /** The same seed always produces the same arrivals and baskets. */
   seed: number;
 }
@@ -450,6 +454,27 @@ export interface WageStats {
   warehouse: number;
   /** The cashier in the petrol station kiosk. */
   forecourt: number;
+}
+
+/** Where the trading day has got to. */
+export interface DayStats {
+  /** Seconds since midnight. */
+  timeOfDay: number;
+  /** Before opening, open, closing soon, or shut with the last customers leaving. */
+  phase: DayPhase;
+  /** Most people waiting outside for the doors to open. */
+  queuedAtOpening: number;
+  /** Turned up after the doors had shut. */
+  lockedOut: number;
+  /** Retail value of shopping that people still in the aisles at closing did not get round to. */
+  cutShortAtClosing: number;
+}
+
+export enum DayPhase {
+  BeforeOpening = 'Not open yet',
+  Open = 'Open',
+  ClosingSoon = 'Closing soon',
+  Closed = 'Closed',
 }
 
 /** People who walked out, the shopping they left behind, and the custom lost for good. */
@@ -582,6 +607,7 @@ export interface StoreStats {
   fuel: FuelStats;
   mood: MoodStats;
   walkOuts: WalkOutStats;
+  day: DayStats;
   lanes: Record<CheckoutKind, LaneStats>;
 }
 

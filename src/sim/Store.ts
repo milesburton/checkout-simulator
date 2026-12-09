@@ -8,6 +8,7 @@ import {
   GO_BACKS,
   LANE_COUNT,
   MAX_GUARDIANS,
+  MAX_SHELF_FILLERS,
   MAX_SECURITY_GUARDS,
   MAX_ZOOM,
   MIN_ZOOM,
@@ -23,8 +24,10 @@ import {
   SITE,
   STAFF,
   STEP_SECONDS,
+  PANIC,
   STOCK,
   THEFT,
+  TRADING,
   WAREHOUSE,
   WEATHERS,
 } from '../data';
@@ -48,6 +51,7 @@ import { MannedCheckout, QueueLine, SelfCheckout } from './Checkout';
 import type { Checkout, CheckoutWorld, HelpRequest } from './Checkout';
 import { conditionsFor } from './conditions';
 import type { Conditions } from './conditions';
+import { footfallAt, lunchAt, runStart } from './day';
 import { forecast } from './forecast';
 import type { Spell } from './forecast';
 import { Courier } from './Courier';
@@ -76,6 +80,7 @@ import {
   CourierState,
   CustomerProfile,
   CustomerState,
+  DayPhase,
   GuardianState,
   HelpReason,
   Mobility,
@@ -140,6 +145,8 @@ interface Totals {
   spillsMopped: number;
   balked: number;
   reneged: number;
+  lockedOut: number;
+  closingCutShort: number;
   turnedRound: number;
   switched: number;
   walkedOutValue: number;
@@ -199,6 +206,8 @@ function emptyTotals(): Totals {
     spillsMopped: 0,
     balked: 0,
     reneged: 0,
+    lockedOut: 0,
+    closingCutShort: 0,
     turnedRound: 0,
     switched: 0,
     walkedOutValue: 0,
@@ -240,6 +249,7 @@ function sanitise(config: SimConfig): SimConfig {
     customersPerMinute: Math.max(0, config.customersPerMinute),
     selfCheckoutRatio: clamp(config.selfCheckoutRatio, 0, 1),
     guardians: clamp(Math.round(config.guardians), 0, MAX_GUARDIANS),
+    shelfFillers: clamp(Math.round(config.shelfFillers), 0, MAX_SHELF_FILLERS),
     foodToGo: config.foodToGo,
     receiptGate: config.receiptGate,
     securityGuards: clamp(Math.round(config.securityGuards), 0, MAX_SECURITY_GUARDS),
@@ -251,7 +261,8 @@ function sanitise(config: SimConfig): SimConfig {
     event: config.event,
     purchaseLimit: config.purchaseLimit,
     fuelLimit: config.fuelLimit,
-    durationMinutes: Math.max(1, config.durationMinutes),
+    opensAt: clamp(Math.round(config.opensAt), 0, 23),
+    closesAt: clamp(Math.round(config.closesAt), Math.round(config.opensAt) + 1, 24),
     seed: config.seed,
   };
 }
@@ -314,6 +325,8 @@ export class Store
   private warnedAboutStock = false;
   private arrivalRng!: Rng;
   private totals = emptyTotals();
+  /** How far closing time has got. */
+  private closing: 'open' | 'announced' | 'closed' = 'open';
   private helpRequests: HelpRequest[] = [];
   /** Suspects being kept at a self-checkout until the police come. */
   private suspects: HelpRequest[] = [];
@@ -356,8 +369,34 @@ export class Store
     return this.pendingSeconds;
   }
 
+  /** Seconds since midnight. */
+  get timeOfDay(): number {
+    return runStart(this.config) + this.clock;
+  }
+
+  /** Whether the doors are open to new customers. */
+  get isOpen(): boolean {
+    const now = this.timeOfDay;
+    return now >= this.config.opensAt * 3600 && now < this.config.closesAt * 3600;
+  }
+
+  get phase(): DayPhase {
+    const now = this.timeOfDay;
+    const { opensAt, closesAt } = this.config;
+    if (now < opensAt * 3600) return DayPhase.BeforeOpening;
+    if (now >= closesAt * 3600) return DayPhase.Closed;
+    return now >= closesAt * 3600 - TRADING.announce ? DayPhase.ClosingSoon : DayPhase.Open;
+  }
+
+  get isClosed(): boolean {
+    return this.timeOfDay >= this.config.closesAt * 3600;
+  }
+
+  /** Over once the store has closed and the last customer has gone. */
   get finished(): boolean {
-    return this.ticks >= Math.round((this.config.durationMinutes * 60) / STEP_SECONDS);
+    if (!this.isClosed) return false;
+    const overrun = this.timeOfDay >= this.config.closesAt * 3600 + TRADING.overrun;
+    return this.customers.length === 0 || overrun;
   }
 
   get guardianCount(): number {
@@ -410,11 +449,12 @@ export class Store
     this.soldOut = new Set();
     this.lastTurnedAway = { count: 0, clock: -Infinity };
     this.totals = emptyTotals();
+    this.closing = 'open';
     this.ticks = 0;
     this.pendingSeconds = 0;
     this.spawned = 0;
     this.arrivalRng = createRng(seed);
-    this.nextArrival = this.arrivalGap();
+    this.nextArrival = this.arrivalGap(0);
     this.planned = 0;
     this.deliveryRng = createRng(seed ^ 0x1d872b41);
     this.temperRng = createRng(seed ^ 0x6b43a9b5);
@@ -431,9 +471,11 @@ export class Store
     this.spills = [];
     this.goBacks = [];
     this.stockroom = new Stockroom(this.map);
+    this.restockRationed();
     this.warehouseWorkers = Array.from(
-      { length: WAREHOUSE.staff },
-      (_, id) => new WarehouseWorker(id, createRng(seed + 15485863 * (id + 1))),
+      { length: WAREHOUSE.staff + this.config.shelfFillers },
+      (_, id) =>
+        new WarehouseWorker(id, createRng(seed + 15485863 * (id + 1)), id >= WAREHOUSE.staff),
     );
     this.lorry = null;
     this.nextLorry = this.config.lorriesPerHour > 0 ? WAREHOUSE.firstLorry : Infinity;
@@ -722,7 +764,8 @@ export class Store
       Math.hypot(other.x - position.x, other.y - position.y) < 7;
     const staffNearby =
       this.securityGuards.some((guard) => isNear(guard.position)) ||
-      this.restockers().some((worker) => isNear(worker.position));
+      this.restockers().some((worker) => isNear(worker.position)) ||
+      this.warehouseWorkers.some((worker) => worker.job && isNear(worker.position));
     return (
       THEFT.noticedByChance +
       (this.hasSecurity ? THEFT.noticedOnCamera : 0) +
@@ -775,6 +818,11 @@ export class Store
     return Math.max(PACE.slowest, 1 - Math.max(0, others - PACE.crowd) * PACE.perPerson);
   }
 
+  /** The warehouse team fill shelves between lorries, whoever is on the tills. */
+  claimShelfRestock(): RestockRun | null {
+    return this.planRestock();
+  }
+
   claimGuardianRestock(): RestockRun | null {
     if (this.cashiers.length > 0) return null;
     const busy = this.guardians.filter((guardian) => guardian.run).length;
@@ -805,10 +853,13 @@ export class Store
     const { cashierRestocking, guardianRestocking } = totals;
     const guardianCost =
       (this.guardians.length * hours - guardianRestocking / 3600) * ECONOMICS.guardianPerHour;
+    const fillers = this.warehouseWorkers.filter((worker) => worker.onShopFloor).length;
     const shopFloorCost =
-      ((cashierRestocking + guardianRestocking) / 3600) * ECONOMICS.shopFloorPerHour;
+      (fillers * hours + (cashierRestocking + guardianRestocking) / 3600) *
+      ECONOMICS.shopFloorPerHour;
     const securityCost = this.securityGuards.length * hours * ECONOMICS.securityPerHour;
-    const warehouseCost = this.warehouseWorkers.length * hours * ECONOMICS.warehousePerHour;
+    const warehouseCost =
+      (this.warehouseWorkers.length - fillers) * hours * ECONOMICS.warehousePerHour;
     const cashierCost =
       (manned.lanes * hours - cashierRestocking / 3600) * ECONOMICS.cashierPerHour;
     const forecourtCost = this.forecourt.wages;
@@ -931,6 +982,13 @@ export class Store
         futureSpendLost: totals.futureSpendLost,
       },
       fuel,
+      day: {
+        timeOfDay: this.timeOfDay,
+        phase: this.phase,
+        queuedAtOpening: this.carPark.longestLine,
+        lockedOut: totals.lockedOut,
+        cutShortAtClosing: totals.closingCutShort,
+      },
       access: {
         customers: totals.mobilityCustomers,
         gaveUp: totals.gaveUpSelf,
@@ -972,10 +1030,13 @@ export class Store
     this.ticks++;
     this.changeWeather();
     this.planArrivals();
+    this.carPark.waitOutside = this.timeOfDay < this.config.opensAt * 3600;
+    this.announceClosing();
     for (const { id, delay } of this.carPark.takeArrivals()) {
       const courier = this.expectedCouriers.get(id);
       this.expectedCouriers.delete(id);
       if (courier) this.admitCourier(courier);
+      else if (this.isClosed) this.lockOut(id);
       else this.spawnCustomer(id, delay);
     }
     const lost = this.carPark.takeLost();
@@ -986,7 +1047,7 @@ export class Store
     this.reportTurnedAway();
     while (this.clock >= this.nextThief) {
       const rng = createRng(Math.floor(this.theftRng() * 2 ** 32));
-      this.thieves.push(new Thief(++this.totals.thieves, rng, this.map));
+      if (this.isOpen) this.thieves.push(new Thief(++this.totals.thieves, rng, this.map));
       this.nextThief += this.thiefGap();
     }
     if (this.ticks % Math.round(1 / STEP_SECONDS) === 0) {
@@ -998,7 +1059,7 @@ export class Store
         if (worker.run instanceof GoBackRun) this.totals.goBackSeconds++;
       }
       for (const worker of this.warehouseWorkers) {
-        if (worker.job) this.totals.goBackSeconds++;
+        if (worker.job instanceof GoBackRun) this.totals.goBackSeconds++;
       }
     }
     this.findObstructions();
@@ -1066,15 +1127,31 @@ export class Store
     while (this.nextArrival <= horizon) {
       const at = this.nextArrival;
       const id = ++this.planned;
-      this.setOffIn.set(id, this.conditions);
+      const { profiles } = this.conditions;
+      const lunch = lunchAt(runStart(this.config) + at);
+      const conditions: Conditions = {
+        ...this.conditions,
+        profiles: { ...profiles, [CustomerProfile.Lunch]: profiles[CustomerProfile.Lunch] * lunch },
+      };
+      this.setOffIn.set(id, conditions);
       this.carPark.expect(
-        { id, profile: profileOf(this.config.seed, id, this.conditions), at },
+        { id, profile: profileOf(this.config.seed, id, conditions), at },
         this.clock,
       );
-      this.nextArrival += this.arrivalGap();
+      this.nextArrival += this.arrivalGap(at);
     }
+    const start = runStart(this.config);
     while (this.nextCourier <= horizon) {
       const at = this.nextCourier;
+      // Orders are only collected while the store is open.
+      if (start + at >= this.config.closesAt * 3600) {
+        this.nextCourier = Infinity;
+        break;
+      }
+      if (start + at < this.config.opensAt * 3600) {
+        this.nextCourier = TRADING.before + this.courierGap();
+        continue;
+      }
       // Negative, so that they are never mistaken for a customer.
       const id = -++this.courierCount;
       const courier = new Courier(id, createRng(Math.floor(this.deliveryRng() * 2 ** 32)));
@@ -1107,6 +1184,7 @@ export class Store
     if (!lorry.docked && this.clock >= lorry.due && this.carPark.lorryIsIn) {
       lorry.docked = true;
       this.warnedAboutStock = false;
+      this.restockRationed();
       this.notice(`Lorry at the stockroom with ${lorry.toUnload} pallets`);
     }
     if (lorry.isFinished) {
@@ -1114,6 +1192,14 @@ export class Store
       this.lorry = null;
       this.carPark.lorryLeaves();
       this.notice('Lorry unloaded, leaving with the empties');
+    }
+  }
+
+  /** In panic buying, suppliers send only a little of what everybody is hoarding. */
+  private restockRationed(): void {
+    if (this.config.event !== StoreEvent.PanicBuying) return;
+    for (const [category, items] of Object.entries(PANIC.shortSupply) as [Category, number][]) {
+      this.stockroom.scarce.set(category, (this.stockroom.scarce.get(category) ?? 0) + items);
     }
   }
 
@@ -1244,6 +1330,33 @@ export class Store
       .startRestocking(run);
   }
 
+  /** Warns shoppers before closing, then shuts the doors and sends everybody to the tills. */
+  private announceClosing(): void {
+    const closing = this.config.closesAt * 3600;
+    const now = this.timeOfDay;
+    if (this.closing === 'open' && now >= closing - TRADING.announce) {
+      this.closing = 'announced';
+      this.notice(`The store closes in ${Math.round(TRADING.announce / 60)} minutes`);
+    }
+    if (this.closing !== 'closed' && now >= closing) {
+      this.closing = 'closed';
+      let lost = 0;
+      for (const customer of this.customers) lost += customer.hurryForClosing();
+      this.totals.missedSales += lost;
+      this.totals.closingCutShort += lost;
+      this.notice('The doors are shut: everybody still shopping heads for the tills');
+    }
+  }
+
+  /** Somebody who turned up after closing finds the doors locked and goes home. */
+  private lockOut(id: number): void {
+    this.totals.lockedOut++;
+    const conditions = this.setOffIn.get(id) ?? this.conditions;
+    this.setOffIn.delete(id);
+    const profile = profileOf(this.config.seed, id, conditions);
+    this.carPark.left({ id, profile }, { trolley: false, bag: false, items: 0 });
+  }
+
   /** Every few minutes at most, or it would drown out everything else. */
   private reportTurnedAway(): void {
     const { count, clock } = this.lastTurnedAway;
@@ -1304,10 +1417,7 @@ export class Store
   private planRestock(): RestockRun | null {
     const wanted = this.lowShelves();
     if (wanted.length === 0) return null;
-    const { items } = this.stockroom;
-    const low = wanted.filter(
-      ({ category }) => items[category === Category.Frozen ? 'frozen' : 'ambient'] >= 1,
-    );
+    const low = wanted.filter(({ category }) => this.stockroom.has(category));
     if (low.length === 0) {
       if (!this.warnedAboutStock) this.notice('Nothing left in the stockroom to restock with');
       this.warnedAboutStock = true;
@@ -1486,11 +1596,22 @@ export class Store
     }
   }
 
-  private arrivalGap(): number {
-    const { customersPerMinute } = this.config;
-    return customersPerMinute === 0
-      ? Infinity
-      : randomExponential(this.arrivalRng, 60 / (customersPerMinute * this.conditions.arrivals));
+  /**
+   * Seconds from `from` until the next customer arrives. Arrivals follow the footfall through the
+   * day: candidates come at the busiest rate, and each is kept with the chance that the time of day
+   * allows. Nobody new comes once the doors have shut.
+   */
+  private arrivalGap(from: number): number {
+    const busiest = (this.config.customersPerMinute * this.conditions.arrivals) / 60;
+    if (busiest <= 0) return Infinity;
+    const start = runStart(this.config);
+    let at = from;
+    for (;;) {
+      at += randomExponential(this.arrivalRng, 1 / busiest);
+      const now = start + at;
+      if (now >= this.config.closesAt * 3600) return Infinity;
+      if (this.arrivalRng() < footfallAt(now, this.config)) return at - from;
+    }
   }
 
   private laneStats(kind: CheckoutKind): LaneStats {

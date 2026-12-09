@@ -1,5 +1,6 @@
-import { FORECAST } from '../data';
+import { FORECAST, TRADING } from '../data';
 import { createRng, randomRange, weightedChoice } from '../utils';
+import { tradingSeconds } from './day';
 import { Season, Weather } from './types';
 import type { SimConfig } from './types';
 
@@ -16,15 +17,16 @@ export function forecast({
   weather,
   season,
   changeableWeather,
-  durationMinutes,
   seed,
+  ...hours
 }: SimConfig): Spell[] {
   const spells: Spell[] = [{ from: 0, weather }];
   if (!changeableWeather) return spells;
   const rng = createRng(seed ^ 0x4cf5ad43);
   let from = randomRange(rng, ...FORECAST.spell);
   let last = weather;
-  while (from < durationMinutes * 60) {
+  const until = tradingSeconds(hours) + TRADING.overrun;
+  while (from < until) {
     const options = FORECAST.next[last].filter(
       ([each]) => each !== Weather.Hot || season !== Season.Christmas,
     );
