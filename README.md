@@ -1,4 +1,4 @@
-# Supermarket Squeak
+# Checkout Simulator
 
 Understanding the dynamics of supermarket customer flow.
 
@@ -140,7 +140,7 @@ The static site is written to `dist/`. Asset paths are relative, so it works fro
 
 ## Deployment
 
-Live at [milesburton.com/supermarket-squeak](https://milesburton.com/supermarket-squeak/). Every push to
+Live at [milesburton.com/checkout-simulator](https://milesburton.com/checkout-simulator/). Every push to
 `main` that passes the checks is deployed to GitHub Pages. The repository is private, but the site is
 public.
 
