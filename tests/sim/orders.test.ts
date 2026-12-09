@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { DELIVERY, ECONOMICS, TRADING } from '../../src/data';
 import { OrderStaffState, OrderState } from '../../src/sim/Orders';
 import type { AppOrder } from '../../src/sim/Orders';
@@ -61,22 +61,30 @@ describe('app orders', () => {
   });
 
   it('take what they pick off the shelves, and leave off what has sold out', () => {
-    const store = new Store({ customersPerMinute: 0, deliveriesPerHour: 30, foodToGo: false });
-    const takeStock = vi.spyOn(store, 'takeStock');
-    const bagged: number[] = [];
+    const store = new Store({
+      customersPerMinute: 0,
+      deliveriesPerHour: 30,
+      foodToGo: false,
+      lorriesPerHour: 0,
+    });
+    // Staff only move stock between the back and the shelves, so only picking takes it away.
+    const inStore = (): number =>
+      store.map.shelves.reduce((sum, shelf) => sum + shelf.stock, 0) +
+      store.stockroom.items.ambient +
+      store.stockroom.items.frozen;
+    const before = inStore();
+    const bagged = new Set<number>();
     while (store.clock < TRADING.before + 3600) {
       store.advance(1);
       for (const order of store.orders) {
-        if (order.state === OrderState.Ready && !bagged.includes(order.id)) {
-          bagged.push(order.id);
+        if (order.state === OrderState.Ready && !bagged.has(order.id)) {
+          bagged.add(order.id);
           expect(order.picked.length + order.missing).toBe(order.items.length);
         }
       }
     }
-    const taken = takeStock.mock.results.reduce((sum, { value }) => sum + Number(value), 0);
     expect(store.getStats().deliveries.collected).toBeGreaterThan(10);
-    // Nobody but the pickers takes anything off the shelves in a store with no customers.
-    expect(taken).toBeGreaterThanOrEqual(bagged.length);
+    expect(before - inStore()).toBeGreaterThanOrEqual(bagged.size);
 
     // With nothing on the shelves or in the back, there is nothing to send.
 
