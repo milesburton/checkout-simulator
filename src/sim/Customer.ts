@@ -14,19 +14,10 @@ import {
   THEFT,
 } from '../data';
 import { LAYOUT } from '../tileMap';
-import type { Tile, TileMap } from '../tileMap';
-import {
-  clamp,
-  createRng,
-  followPath,
-  randomChoice,
-  randomInt,
-  randomRange,
-  weightedChoice,
-} from '../utils';
+import type { TileMap } from '../tileMap';
+import { clamp, followPath, randomChoice, randomInt, randomRange } from '../utils';
 import type { Rng } from '../utils';
 import type { Checkout } from './Checkout';
-import { conditionsFor } from './conditions';
 import type { Conditions } from './conditions';
 import {
   Category,
@@ -35,115 +26,23 @@ import {
   CustomerState,
   Mobility,
   ScanOutcome,
-  Season,
   WalkOut,
-  Weather,
 } from './types';
 import type { CatalogItem, CustomerMetrics, Point } from './types';
+import {
+  ORDINARY,
+  customerRng,
+  fillBasket,
+  mobilityRng,
+  pickMobility,
+  pickProfile,
+} from './customer/origins';
+import { Struggle } from './customer/world';
+import type { CustomerOptions, CustomerWorld, Stop } from './customer/world';
 
-/** The parts of the store a customer can see and act on. */
-export interface CustomerWorld {
-  readonly map: TileMap;
-  readonly clock: number;
-  chooseCheckout(customer: Customer): Checkout;
-  /** Takes up to `wanted` items off a shelf or its neighbours. Returns how many there were. */
-  takeStock(shelf: Tile, wanted: number): number;
-  /** Told about the retail value of anything that had sold out. */
-  reportMissing(value: number): void;
-  /** Walking speed here as a share of normal: below 1 near an obstruction. */
-  speedAt(position: Point): number;
-  /** Another open queue that looks at least a little quicker than `remaining` seconds, if any. */
-  quickerLane(customer: Customer, remaining: number): Checkout | null;
-  /** Told when somebody walks out, before they set off, so their shopping can be left behind. */
-  walkedOut(customer: Customer, why: WalkOut): void;
-}
-
-interface Stop {
-  position: Point & { shelf: Tile };
-  dwellSeconds: number;
-  items: CatalogItem[];
-}
-
-export interface CustomerOptions {
-  id: number;
-  seed: number;
-  map: TileMap;
-  enteredAt: number;
-  /** Leave out to pick one at random using the profile weights. */
-  profile?: CustomerProfile;
-  /** Leave out for fine weather at a normal time of year. */
-  conditions?: Conditions;
-  /** How empty the toilet roll shelves are, 0 to 1. Only matters while people are panicking. */
-  scarcity?: number;
-  /** Seconds they were stuck in traffic or looking for a space. */
-  delay?: number;
-  /** Leave out to pick at random using the mobility weights. */
-  mobility?: Mobility;
-}
-
-/** What happens when somebody cannot manage a self-checkout. */
-export enum Struggle {
-  /** They wait for a member of staff. */
-  Help = 'help',
-  /** They give up and go to a till. */
-  Till = 'till',
-}
-
-const ORDINARY = conditionsFor({ weather: Weather.Fine, season: Season.Normal });
-
-/** The generator behind everything one customer does. */
-function customerRng(seed: number, id: number): Rng {
-  return createRng(seed ^ Math.imul(id, 0x9e3779b1));
-}
-
-function pickProfile(rng: Rng, conditions: Conditions): CustomerProfile {
-  return weightedChoice(
-    rng,
-    Object.values(CustomerProfile).map(
-      (profile) => [profile, PROFILES[profile].weight * conditions.profiles[profile]] as const,
-    ),
-  );
-}
-
-function fillBasket(rng: Rng, profile: CustomerProfile, conditions: Conditions): CatalogItem[] {
-  const spec = PROFILES[profile];
-  const everyday = CATALOG.filter((item) => spec.categories.includes(item.category)).map(
-    (item) => [item, conditions.demand[item.category]] as const,
-  );
-  const alcohol = CATALOG.filter((item) => item.ageRestricted);
-  const size = Math.max(
-    1,
-    Math.round(randomInt(rng, spec.minItems, spec.maxItems) * conditions.basketSize),
-  );
-  const basket = Array.from({ length: size }, () => weightedChoice(rng, everyday));
-  if (rng() < spec.alcoholChance * conditions.alcohol) {
-    const bottles = randomInt(rng, 1, Math.min(2, size));
-    for (let i = 0; i < bottles; i++) basket[i] = randomChoice(rng, alcohol);
-  }
-  return basket;
-}
-
-/** Separate from everything else about a customer, so adding it changed nobody's shopping. */
-function mobilityRng(seed: number, id: number): Rng {
-  return customerRng(seed ^ 0x51ed270b, id);
-}
-
-function pickMobility(rng: Rng): Mobility {
-  return weightedChoice(
-    rng,
-    Object.values(Mobility).map((mobility) => [mobility, MOBILITY[mobility].weight] as const),
-  );
-}
-
-/** How the customer with this id gets about, known before they arrive. */
-export function mobilityOf(seed: number, id: number): Mobility {
-  return pickMobility(mobilityRng(seed, id));
-}
-
-/** What kind of customer will arrive with this id, known before they do. */
-export function profileOf(seed: number, id: number, conditions: Conditions): CustomerProfile {
-  return pickProfile(customerRng(seed, id), conditions);
-}
+export { Struggle } from './customer/world';
+export type { CustomerOptions, CustomerWorld } from './customer/world';
+export { mobilityOf, profileOf } from './customer/origins';
 
 export class Customer {
   readonly id: number;
