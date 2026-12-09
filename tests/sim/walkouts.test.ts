@@ -77,6 +77,24 @@ describe('the door', () => {
     expect(why).toEqual([WalkOut.TurnedRound]);
   });
 
+  it('counts what they came for as a sale lost', () => {
+    const store = new Store({ customersPerMinute: 0, selfCheckoutRatio: 1, guardians: 0 });
+    const lane = store.checkouts[0];
+    for (let id = 1000; id < 1030; id++) lane.join(makeCustomer(CustomerProfile.Bulk, id));
+    let lost: Customer | null = null;
+    for (let id = 1; id < 200 && !lost; id++) {
+      const customer = store.spawnCustomer(id);
+      if (customer.walkedOutWhy === WalkOut.TurnedRound) lost = customer;
+    }
+    expect(lost).not.toBeNull();
+    const { walkOuts } = store.getStats();
+    expect(walkOuts.turnedRound).toBeGreaterThan(0);
+    expect(walkOuts.goBacks).toBe(0);
+    expect(walkOuts.value).toBeGreaterThanOrEqual(
+      lost?.basket.reduce((sum, each) => sum + each.price, 0) ?? Infinity,
+    );
+  });
+
   it('lets them in when the queues are short, and never turns a big shop round', () => {
     expect(makeCustomer(CustomerProfile.Lunch).glanceFromDoor(20, 1, world())).toBe(false);
     const bulk = makeCustomer(CustomerProfile.Bulk);

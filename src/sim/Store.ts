@@ -526,7 +526,11 @@ export class Store
   walkedOut(customer: Customer, why: WalkOut): void {
     if (why === WalkOut.Balked) this.totals.balked++;
     if (why === WalkOut.Reneged) this.totals.reneged++;
-    if (why === WalkOut.TurnedRound) this.totals.turnedRound++;
+    if (why === WalkOut.TurnedRound) {
+      // They never picked anything up, but everything they came for is a sale lost.
+      this.totals.turnedRound++;
+      this.totals.walkedOutValue += customer.basket.reduce((sum, item) => sum + item.price, 0);
+    }
     this.leaveShopping(customer);
   }
 

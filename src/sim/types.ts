@@ -462,7 +462,7 @@ export interface WalkOutStats {
   turnedRound: number;
   /** Moves to a quicker queue. */
   switched: number;
-  /** Retail value of the shopping left behind. */
+  /** Retail value of what people who walked out meant to buy: left behind, or never picked up. */
   value: number;
   /** Baskets and trolleys left behind, and how many are still on the floor. */
   goBacks: number;

@@ -161,6 +161,7 @@ export class UI {
     reneged: element('stat-reneged', HTMLElement),
     switched: element('stat-switched', HTMLElement),
     goBacks: element('stat-go-backs', HTMLElement),
+    onFloor: element('stat-on-floor', HTMLElement),
     goBackItems: element('stat-go-back-items', HTMLElement),
     binned: element('stat-binned', HTMLElement),
     clearingUp: element('stat-clearing-up', HTMLElement),
@@ -518,8 +519,8 @@ export class UI {
     setText(this.stats.balked, String(out.balked));
     setText(this.stats.reneged, String(out.reneged));
     setText(this.stats.switched, String(out.switched));
-    const onFloor = out.onFloor > 0 ? ` (${out.onFloor} on the floor)` : '';
-    setText(this.stats.goBacks, `${out.goBacks}${onFloor}`);
+    setText(this.stats.goBacks, String(out.goBacks));
+    setText(this.stats.onFloor, String(out.onFloor));
     setText(this.stats.goBackItems, `${out.itemsReturned} / ${out.itemsBinned}`);
     setText(this.stats.binned, poundsAndPence.format(out.binnedCost));
     setText(this.stats.clearingUp, `${Math.round(out.staffSeconds / 60)} min`);
