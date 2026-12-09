@@ -32,7 +32,8 @@ customer mood and how many customers would not come back.
 - **Queue decisions:** customers judge a queue by what they can see, as real shoppers do. Quick-trip
   shoppers turn round at the door if the queues look long, others walk away rather than join, and
   people in a queue that has stalled give up or move to a quicker one. The more they have picked up,
-  the longer they will wait.
+  the longer they will wait, but not for ever: patience is set so that most give up after about six
+  minutes, in line with UK surveys of how long shoppers will queue, and almost nobody waits ten.
 - **Abandoned shopping:** anybody who walks out leaves their basket or trolley behind. Staff stop what
   they are doing to gather these go-backs, put the shopping back on the shelves and throw away chilled
   and frozen food.
@@ -69,14 +70,14 @@ times:
 | Checkouts                      | Average queue | Net profit | Left without buying | Sales lost to walk-outs | Would not come back |
 | ------------------------------ | ------------- | ---------- | ------------------- | ----------------------- | ------------------- |
 | All manned                     | 9 s           | £42,238    | 15                  | £229                    | 0.1%                |
-| Half self-service, 3 guardians | 22 s          | £43,113    | 11                  | £60                     | 1.4%                |
-| Half self-service, 1 guardian  | 30 s          | £43,286    | 65                  | £520                    | 3.2%                |
-| All self-service, 3 guardians  | 118 s         | £32,477    | 1,361               | £21,174                 | 27%                 |
+| Half self-service, 3 guardians | 22 s          | £43,058    | 16                  | £78                     | 1.3%                |
+| Half self-service, 1 guardian  | 27 s          | £43,305    | 82                  | £895                    | 2.7%                |
+| All self-service, 3 guardians  | 69 s          | £32,988    | 1,275               | £20,624                 | 20%                 |
 
 Half self-service does as well as manned tills, as long as guardians are not also run off their feet
 with other jobs. Without manned tills, the busy hours undo it: customers walk out rather than wait.
 The customers who will not come back after one day of all-self-service trading would have spent
-about £2 million over the next year, against about £7,000 with manned tills.
+about £1.5 million over the next year, against about £7,000 with manned tills.
 
 Wages, margins, error rates, behaviour and how often customers return are illustrative assumptions,
 not retailer data. They are all in [`src/config/`](src/config), grouped by subject; replace them with

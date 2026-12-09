@@ -57,8 +57,8 @@ export const QUEUE = {
    * means doing the shop again somewhere else.
    */
   moodScale: [0.6, 1.1],
-  perItem: 6,
-  investedMost: 300,
+  perItem: 3,
+  investedMost: 120,
   /** Everybody misjudges the wait by their own factor in this range. */
   misjudge: [0.75, 1.35],
   /** Each person ahead makes it look this many seconds longer again: long lines look worse than they are. */
