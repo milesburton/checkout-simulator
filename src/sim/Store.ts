@@ -1,16 +1,7 @@
-import {
-  ANGER,
-  DEFAULT_CONFIG,
-  LANE_COUNT,
-  OUTSIDE,
-  STAFF,
-  STEP_SECONDS,
-  STOCK,
-  TRADING,
-} from '../data';
+import { DEFAULT_CONFIG, LANE_COUNT, OUTSIDE, STEP_SECONDS, TRADING } from '../data';
 import { TileMap } from '../tileMap';
 import type { Tile } from '../tileMap';
-import { EventEmitter, createRng, project, randomChoice, randomRange } from '../utils';
+import { EventEmitter, createRng, project, randomChoice } from '../utils';
 import type { Rng } from '../utils';
 import { CarPark } from './CarPark';
 import { Cashier } from './Cashier';
@@ -48,14 +39,13 @@ import { Security } from './store/Security';
 import { sanitise } from './store/settings';
 import { Shelves } from './store/Shelves';
 import { Skies } from './store/Skies';
+import { Staffing } from './store/Staffing';
 import { buildStats } from './store/stats';
 import { emptyTotals } from './store/totals';
 import {
-  CashierState,
   CheckoutKind,
   CustomerState,
   DayPhase,
-  GuardianState,
   HelpReason,
   Mobility,
   StoreEvent,
@@ -88,8 +78,6 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
   map!: TileMap;
   customers: Customer[] = [];
   checkouts: Checkout[] = [];
-  guardians: Guardian[] = [];
-  cashiers: Cashier[] = [];
   carPark!: CarPark;
   forecourt!: Forecourt;
   gate: ReceiptGate | null = null;
@@ -104,11 +92,11 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
   private security!: Security;
   private arrivals!: Arrivals;
   private crowding!: Crowding;
+  private staffing!: Staffing;
 
   private ticks = 0;
   private pendingSeconds = 0;
   private spawned = 0;
-  private temperRng!: Rng;
   private totals = emptyTotals();
   /** How far closing time has got. */
   private closing: 'open' | 'announced' | 'closed' = 'open';
@@ -143,6 +131,14 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
   }
 
   // --- The departments' people and things, for drawing and for tests ---------------------
+
+  get cashiers(): readonly Cashier[] {
+    return this.staffing.cashiers;
+  }
+
+  get guardians(): readonly Guardian[] {
+    return this.staffing.guardians;
+  }
 
   get conditions(): Conditions {
     return this.skies.conditions;
@@ -247,7 +243,7 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
   /** Restarts the run. The camera and event listeners are kept. */
   reset(changes: Partial<SimConfig> = {}): void {
     this.config = sanitise({ ...this.config, ...changes });
-    const { seed, selfCheckoutRatio, guardians, foodToGo, receiptGate } = this.config;
+    const { seed, selfCheckoutRatio, foodToGo, receiptGate } = this.config;
     this.skies = new Skies(this.config);
     this.map = TileMap.createStore(
       Math.round(LANE_COUNT * selfCheckoutRatio),
@@ -260,16 +256,7 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
         ? new MannedCheckout(lane, spot)
         : new SelfCheckout(lane, spot, selfLine),
     );
-    this.guardians = Array.from(
-      { length: guardians },
-      (_, id) => new Guardian(id, createRng(seed + 7919 * (id + 1)), this.map.posts),
-    );
     this.gate = this.map.gateQueue.length > 0 ? new ReceiptGate(this.map) : null;
-    const manned = this.checkouts.filter((checkout) => checkout.kind === CheckoutKind.Manned);
-    this.cashiers = manned.map((checkout, id) => {
-      const seat = this.map.seats[id % this.map.seats.length];
-      return new Cashier(id, checkout, seat, ((id + 0.5) / manned.length) * STAFF.breakEvery);
-    });
     this.customers = [];
     this.departures = [];
     this.helpRequests = [];
@@ -279,7 +266,6 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
     this.ticks = 0;
     this.pendingSeconds = 0;
     this.spawned = 0;
-    this.temperRng = createRng(seed ^ 0x6b43a9b5);
 
     const { context } = this;
     this.crowding = new Crowding(this.map.width);
@@ -287,7 +273,7 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
       events: this.events,
       customers: () => this.customers,
       checkouts: () => this.checkouts,
-      staffNear: (position, within) => this.staffNear(position, within),
+      staffNear: (position, within) => this.staffing.near(position, within),
       takeStock: (shelf, wanted) => this.shelves.takeStock(shelf, wanted),
       leaveShopping: (customer) => this.pile.leave(customer),
     });
@@ -300,6 +286,13 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
       this.shelves,
       this.pile,
       createRng(seed ^ 0x77c1d4ab),
+    );
+    this.staffing = new Staffing(
+      context,
+      this.checkouts,
+      this.shelves,
+      this.pile,
+      this.backOfHouse,
     );
     this.carPark = new CarPark(seed, this.conditions);
     this.forecourt = new Forecourt(seed, this.carPark, {
@@ -347,7 +340,7 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
       checkouts: this.checkouts,
       cashiers: this.cashiers,
       guardians: this.guardians,
-      restocking: this.restockers().length,
+      restocking: this.staffing.restockers().length,
       shelves: this.shelves,
       stockroom: this.stockroom,
       goBacks: this.pile,
@@ -437,10 +430,7 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
   }
 
   claimGuardianJob(): StaffJob | null {
-    const busy = this.guardians.filter((guardian) => guardian.run).length;
-    // Somebody stays with the machines, unless there is only one guardian to do everything.
-    if (busy > 0 && busy >= this.guardians.length - 1) return null;
-    return this.pile.claim() ?? (this.cashiers.length > 0 ? null : this.shelves.planRestock());
+    return this.staffing.claimGuardianJob();
   }
 
   claimCourier(): Courier | null {
@@ -479,23 +469,15 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
   }
 
   upsetCashier(checkout: Checkout): void {
-    const cashier = this.cashiers.find((each) => each.checkout === checkout);
-    const open = this.checkouts.filter((each) => each.accepting).length;
-    // Somebody has to stay. If the lane is closing anyway, they get away soon enough.
-    if (cashier?.state !== CashierState.OnTill || open < 2) return;
-    cashier.walkAway(randomRange(this.temperRng, ...ANGER.coolOff));
-    this.staffUpset(`The cashier on lane ${checkout.lane + 1}`);
+    this.staffing.upsetCashier(checkout);
   }
 
   canWalkAway(guardian: Guardian): boolean {
-    return this.guardians.some(
-      (each) => each !== guardian && each.state !== GuardianState.CoolingOff,
-    );
+    return this.staffing.canWalkAway(guardian);
   }
 
   staffUpset(who: string): void {
-    this.totals.staffUpset++;
-    this.notice(`${who} has had enough and needs a few minutes`);
+    this.staffing.staffUpset(who);
   }
 
   // --- Each tick --------------------------------------------------------------------------
@@ -519,14 +501,14 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
     this.reportTurnedAway();
     this.security.admitThieves(this.isOpen);
     if (this.ticks % Math.round(1 / STEP_SECONDS) === 0) {
-      this.manageCashiers();
+      this.staffing.manage();
       this.shelves.reportSoldOut();
-      this.countStaffTime();
     }
     this.crowding.survey({
       customers: this.customers,
       checkouts: this.checkouts,
-      cages: this.restockers()
+      cages: this.staffing
+        .restockers()
         .filter((worker) => worker.run?.inTheWay)
         .map(({ position }) => position),
       incidents: this.security.incidents(),
@@ -580,71 +562,6 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
       this.totals.closingCutShort += lost;
       this.notice('The doors are shut: everybody still shopping heads for the tills');
     }
-  }
-
-  /** Decides who leaves their till for a break or to restock, keeping enough lanes open. */
-  private manageCashiers(): void {
-    const count = this.cashiers.length;
-    const onTill = this.cashiers.filter((each) => each.state === CashierState.OnTill);
-    // A lone cashier can only leave if there are self-checkouts, which there then always are.
-    const minimum = count === 1 ? 0 : Math.ceil(count * STAFF.minimumOpen);
-    let spare = onTill.length - minimum;
-    if (spare <= 0) return;
-
-    const due = onTill.find((each) => each.isDueBreak(this.clock));
-    if (due) {
-      due.startBreak();
-      spare--;
-    }
-    const quietest = (): Cashier =>
-      onTill
-        .filter((each) => each !== due)
-        .reduce((best, each) =>
-          each.checkout.queue.length < best.checkout.queue.length ? each : best,
-        );
-    // One spare till is kept back, so that go-backs never hold up anybody's break.
-    const goBack = spare > 1 && this.pile.waitingForCashier() ? this.pile.claim() : null;
-    if (goBack) {
-      quietest().startRestocking(goBack);
-      spare--;
-    }
-    const queuing = onTill.reduce((sum, each) => sum + each.checkout.queue.length, 0);
-    const urgent = Math.min(...this.shelves.departmentFill().values()) < STOCK.urgentBelow;
-    const busy = queuing > onTill.length * STAFF.longQueue;
-    if (spare <= 0 || (busy && !urgent)) return;
-    const low = this.shelves.lowShelves().length;
-    const restocking = this.cashiers.filter((each) => each.run).length;
-    if (restocking >= Math.ceil(low / STOCK.lowShelvesPerPerson)) return;
-    const run = this.shelves.planRestock();
-    if (run) quietest().startRestocking(run);
-  }
-
-  /** Staff time away from tills and machines, which is paid at the shop-floor rate. */
-  private countStaffTime(): void {
-    for (const worker of this.restockers()) {
-      if (worker instanceof Guardian) this.totals.guardianRestocking++;
-      else this.totals.cashierRestocking++;
-      if (worker.run instanceof GoBackRun) this.totals.goBackSeconds++;
-    }
-    for (const worker of this.backOfHouse.workers) {
-      if (worker.job instanceof GoBackRun) this.totals.goBackSeconds++;
-    }
-  }
-
-  private restockers(): (Cashier | Guardian)[] {
-    return [...this.cashiers, ...this.guardians].filter(
-      (each) => each.run && (each instanceof Guardian || each.state === CashierState.Restocking),
-    );
-  }
-
-  /** Whether staff filling shelves or clearing up are close enough to see what goes on here. */
-  private staffNear(position: Point, within: number): boolean {
-    const isNear = (other: Point): boolean =>
-      Math.hypot(other.x - position.x, other.y - position.y) < within;
-    return (
-      this.restockers().some((worker) => isNear(worker.position)) ||
-      this.backOfHouse.workers.some((worker) => worker.job && isNear(worker.position))
-    );
   }
 
   /** Every few minutes at most, or it would drown out everything else. */
