@@ -5,6 +5,7 @@ import {
   ECONOMICS,
   FORECAST,
   FUEL,
+  GO_BACKS,
   LANE_COUNT,
   MAX_GUARDIANS,
   MAX_SECURITY_GUARDS,
@@ -16,6 +17,8 @@ import {
   PACE,
   POLICE,
   PROFILES,
+  QUEUE,
+  RETURN_BUSINESS,
   SELF_CHECKOUT_ITEM_LIMIT,
   SITE,
   STAFF,
@@ -52,6 +55,7 @@ import { Forecourt } from './Forecourt';
 import type { CourierWorld } from './Courier';
 import { Customer, profileOf } from './Customer';
 import type { CustomerWorld } from './Customer';
+import { GoBack, GoBackRun } from './GoBack';
 import { Guardian } from './Guardian';
 import type { GuardianWorld } from './Guardian';
 import { ReceiptGate } from './ReceiptGate';
@@ -79,6 +83,7 @@ import {
   StoreEvent,
   ThiefKind,
   ThiefState,
+  WalkOut,
   Weather,
 } from './types';
 import type {
@@ -133,6 +138,17 @@ interface Totals {
   lorries: number;
   spills: number;
   spillsMopped: number;
+  balked: number;
+  reneged: number;
+  turnedRound: number;
+  switched: number;
+  walkedOutValue: number;
+  goBacks: number;
+  itemsReturned: number;
+  itemsBinned: number;
+  binnedCost: number;
+  goBackSeconds: number;
+  futureSpendLost: number;
   timeInStore: number;
   queueSeconds: number;
   revenue: number;
@@ -181,6 +197,17 @@ function emptyTotals(): Totals {
     lorries: 0,
     spills: 0,
     spillsMopped: 0,
+    balked: 0,
+    reneged: 0,
+    turnedRound: 0,
+    switched: 0,
+    walkedOutValue: 0,
+    goBacks: 0,
+    itemsReturned: 0,
+    itemsBinned: 0,
+    binnedCost: 0,
+    goBackSeconds: 0,
+    futureSpendLost: 0,
     timeInStore: 0,
     queueSeconds: 0,
     revenue: 0,
@@ -260,6 +287,8 @@ export class Store
   warehouseWorkers: WarehouseWorker[] = [];
   lorry: LorryVisit | null = null;
   spills: Spill[] = [];
+  /** Shopping left on the floor by people who walked out. */
+  goBacks: GoBack[] = [];
   conditions!: Conditions;
   private spells: Spell[] = [];
   private spell = 0;
@@ -400,6 +429,7 @@ export class Store
     this.spillRng = createRng(seed ^ 0x77c1d4ab);
     this.nextSpill = this.spillGap();
     this.spills = [];
+    this.goBacks = [];
     this.stockroom = new Stockroom(this.map);
     this.warehouseWorkers = Array.from(
       { length: WAREHOUSE.staff },
@@ -441,6 +471,8 @@ export class Store
     this.customers.push(customer);
     if (customer.mobility !== Mobility.OnFoot) this.totals.mobilityCustomers++;
     this.events.emit('customerEntered', { id: customer.id, profile: customer.profile });
+    const lane = this.chooseCheckout(customer);
+    customer.glanceFromDoor(lane.line.estimateWait(), lane.queue.length, this);
     return customer;
   }
 
@@ -471,6 +503,78 @@ export class Store
     this.totals.gaveUpSelf++;
     const who = MOBILITY_NAMES[customer.mobility];
     this.notice(`${who} gave up on self-checkout ${checkout.lane + 1} and went to a till`);
+  }
+
+  quickerLane(customer: Customer, remaining: number): Checkout | null {
+    const line = customer.checkout?.line;
+    const tillsOnly = customer.basket.length > SELF_CHECKOUT_ITEM_LIMIT || customer.tillsOnly;
+    const options = this.checkouts.filter(
+      (checkout) =>
+        checkout.accepting &&
+        checkout.line !== line &&
+        (!tillsOnly || checkout.kind === CheckoutKind.Manned),
+    );
+    if (options.length === 0) return null;
+    const costs = options.map((checkout) => ({
+      checkout,
+      cost: this.laneCost(customer, checkout),
+    }));
+    const best = costs.reduce((a, b) => (b.cost < a.cost ? b : a));
+    return best.cost < remaining - QUEUE.switchGain ? best.checkout : null;
+  }
+
+  walkedOut(customer: Customer, why: WalkOut): void {
+    if (why === WalkOut.Balked) this.totals.balked++;
+    if (why === WalkOut.Reneged) this.totals.reneged++;
+    if (why === WalkOut.TurnedRound) this.totals.turnedRound++;
+    this.leaveShopping(customer);
+  }
+
+  /**
+   * The oldest go-back that nobody is dealing with yet, and any others close to it that fit in the
+   * same cage, as a job for whoever claims them.
+   */
+  claimGoBack(): GoBackRun | null {
+    const first = this.goBacks.find((each) => !each.claimed);
+    if (!first) return null;
+    const distance = ({ position }: GoBack): number =>
+      Math.hypot(position.x - first.position.x, position.y - first.position.y);
+    const nearby = this.goBacks
+      .filter((each) => !each.claimed && each !== first && distance(each) <= GO_BACKS.gatherWithin)
+      .sort((a, b) => distance(a) - distance(b));
+    const batch = [first];
+    let items = first.items.length;
+    for (const each of nearby) {
+      if (items + each.items.length > GO_BACKS.cageItems) continue;
+      batch.push(each);
+      items += each.items.length;
+    }
+    return new GoBackRun(batch, this.stockroom, {
+      returned: (items) => {
+        this.totals.itemsReturned += items;
+      },
+      binned: (items, cost) => {
+        this.totals.itemsBinned += items;
+        this.totals.binnedCost += cost;
+      },
+    });
+  }
+
+  /** Whatever somebody had picked up stays on the floor where they stood, for staff to clear. */
+  private leaveShopping(customer: Customer): void {
+    this.totals.walkedOutValue += customer.picked.reduce((sum, item) => sum + item.price, 0);
+    if (customer.picked.length === 0) return;
+    const trolley = customer.profile === CustomerProfile.Bulk;
+    this.goBacks.push(
+      new GoBack(
+        ++this.totals.goBacks,
+        this.map.besidePoint(customer.position),
+        [...customer.picked],
+        trolley,
+        this.clock,
+      ),
+    );
+    if (trolley) this.notice('A shopper walked out and left a full trolley behind');
   }
 
   /** Perceived cost of a lane in seconds: waiting, service, walking and reluctance. */
@@ -735,7 +839,8 @@ export class Store
         laborCost -
         equipmentCost -
         shrinkage -
-        commission +
+        commission -
+        totals.binnedCost +
         fuelMargin,
       interventions: this.guardians.reduce((sum, guardian) => sum + guardian.interventions, 0),
       shelfFill:
@@ -806,6 +911,21 @@ export class Store
         leaving: totals.departed === 0 ? null : totals.moodOnLeaving / totals.departed,
         wontReturn: totals.wontReturn,
       },
+      walkOuts: {
+        balked: totals.balked,
+        reneged: totals.reneged,
+        turnedRound: totals.turnedRound,
+        switched:
+          totals.switched + this.customers.reduce((sum, customer) => sum + customer.switches, 0),
+        value: totals.walkedOutValue,
+        goBacks: totals.goBacks,
+        onFloor: this.goBacks.length,
+        itemsReturned: totals.itemsReturned,
+        itemsBinned: totals.itemsBinned,
+        binnedCost: totals.binnedCost,
+        staffSeconds: totals.goBackSeconds,
+        futureSpendLost: totals.futureSpendLost,
+      },
       fuel,
       access: {
         customers: totals.mobilityCustomers,
@@ -871,12 +991,17 @@ export class Store
       for (const worker of this.restockers()) {
         if (worker instanceof Guardian) this.totals.guardianRestocking++;
         else this.totals.cashierRestocking++;
+        if (worker.run instanceof GoBackRun) this.totals.goBackSeconds++;
+      }
+      for (const worker of this.warehouseWorkers) {
+        if (worker.job) this.totals.goBackSeconds++;
       }
     }
     this.findObstructions();
     for (const customer of this.customers) customer.update(STEP_SECONDS, this);
     for (const checkout of this.checkouts) checkout.update(STEP_SECONDS, this);
     for (const guardian of this.guardians) guardian.update(STEP_SECONDS, this);
+    this.goBacks = this.goBacks.filter((goBack) => !goBack.collected);
     this.manageLorry();
     while (this.clock >= this.nextSpill) {
       this.spills.push({
@@ -1084,6 +1209,20 @@ export class Store
       due.startBreak();
       spare--;
     }
+    const waiting = this.goBacks.find(
+      (each) => !each.claimed && this.clock - each.droppedAt >= GO_BACKS.cashierAfter,
+    );
+    // One spare till is kept back, so that go-backs never hold up anybody's break.
+    const goBack = spare > 1 && waiting ? this.claimGoBack() : null;
+    if (goBack) {
+      onTill
+        .filter((each) => each !== due)
+        .reduce((best, each) =>
+          each.checkout.queue.length < best.checkout.queue.length ? each : best,
+        )
+        .startRestocking(goBack);
+      spare--;
+    }
     const queuing = onTill.reduce((sum, each) => sum + each.checkout.queue.length, 0);
     const urgent = Math.min(...this.departmentFill().values()) < STOCK.urgentBelow;
     const busy = queuing > onTill.length * STAFF.longQueue;
@@ -1224,6 +1363,9 @@ export class Store
     for (const { x, y } of this.spills) {
       this.obstructions.push({ x, y, ...DISRUPTION.spill });
     }
+    for (const { position } of this.goBacks) {
+      this.obstructions.push({ ...position, ...DISRUPTION.goBack });
+    }
     if (this.floorIsWet()) {
       this.obstructions.push({ ...LAYOUT.entrance, ...DISRUPTION.wetFloor });
     }
@@ -1275,8 +1417,10 @@ export class Store
       const reaction = customer.takeFright(this.map);
       if (!reaction) continue;
       this.totals.lostToAlarm += reaction.lost;
-      if (reaction.left) left++;
-      else this.totals.cutShort++;
+      if (reaction.left) {
+        left++;
+        this.leaveShopping(customer);
+      } else this.totals.cutShort++;
     }
     this.totals.scaredOff += left;
     if (left > 0) this.notice(`${left} alarmed by the police and walked out`);
@@ -1318,7 +1462,11 @@ export class Store
       this.totals.revenue += metrics.grossRevenue;
       this.totals.shrinkage += metrics.shrinkageCost;
       this.totals.moodOnLeaving += metrics.mood;
-      if (metrics.wontReturn) this.totals.wontReturn++;
+      if (metrics.wontReturn) {
+        this.totals.wontReturn++;
+        this.totals.futureSpendLost += metrics.basketValue * RETURN_BUSINESS.visitsPerYear;
+      }
+      this.totals.switched += metrics.switches;
       if (metrics.servedBy) {
         this.totals.lanes[metrics.servedBy].served++;
         this.totals.lanes[metrics.servedBy].queueSeconds += metrics.queueSeconds;
@@ -1326,7 +1474,8 @@ export class Store
         this.totals.abandoned++;
       }
       if (customer.abandoned && customer.angry) this.totals.stormedOut++;
-      const trolley = customer.profile === CustomerProfile.Bulk;
+      // Anybody who walked out left their trolley behind.
+      const trolley = customer.profile === CustomerProfile.Bulk && !customer.abandoned;
       const items = customer.abandoned ? 0 : customer.basket.length;
       this.carPark.left(customer, { trolley, bag: !trolley && items > 0, items });
       this.events.emit('customerLeft', metrics);

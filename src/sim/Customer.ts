@@ -9,6 +9,7 @@ import {
   PACE,
   PANIC,
   PROFILES,
+  QUEUE,
   SHOP_WIDTH,
   THEFT,
 } from '../data';
@@ -35,6 +36,7 @@ import {
   Mobility,
   ScanOutcome,
   Season,
+  WalkOut,
   Weather,
 } from './types';
 import type { CatalogItem, CustomerMetrics, Point } from './types';
@@ -50,6 +52,10 @@ export interface CustomerWorld {
   reportMissing(value: number): void;
   /** Walking speed here as a share of normal: below 1 near an obstruction. */
   speedAt(position: Point): number;
+  /** Another open queue that looks at least a little quicker than `remaining` seconds, if any. */
+  quickerLane(customer: Customer, remaining: number): Checkout | null;
+  /** Told when somebody walks out, before they set off, so their shopping can be left behind. */
+  walkedOut(customer: Customer, why: WalkOut): void;
 }
 
 interface Stop {
@@ -187,6 +193,12 @@ export class Customer {
   guardianCost = 0;
   shrinkageCost = 0;
   abandoned = false;
+  /** Why they left without paying, if they did. */
+  walkedOutWhy: WalkOut | null = null;
+  /** What is in their basket or trolley so far. */
+  readonly picked: CatalogItem[] = [];
+  /** Times they have moved to a quicker queue. */
+  switches = 0;
 
   /** Separate, so that tempers do not change what else happens to somebody. */
   private readonly temperRng: Rng;
@@ -200,6 +212,14 @@ export class Customer {
   private suspicionRolled = false;
   private dwellLeft = 0;
   private leftAt: number | null = null;
+  /** How far out their own guess at a queue's wait is. */
+  private readonly misjudge: number;
+  private lookIn = 0;
+  /** Seconds since the queue last moved up, and where they were in it then. */
+  private stalled = 0;
+  private lastPlace = -1;
+  /** Set while crossing to another queue, so they walk round the checkouts. */
+  private crossing = false;
 
   constructor({
     id,
@@ -221,6 +241,7 @@ export class Customer {
     this.accessRng = mobilityRng(seed, id);
     this.mobility = mobility ?? pickMobility(this.accessRng);
     this.moodAtStart = randomRange(customerRng(seed ^ 0x2545f491, id), ...MOOD.start);
+    this.misjudge = randomRange(customerRng(seed ^ 0x6a09e667, id), ...QUEUE.misjudge);
     this.irritation = delay * ANGER.perSecondInTraffic;
     this.limit = randomRange(this.temperRng, ...ANGER.limit) * conditions.tolerance;
     this.profile = profile ?? pickProfile(this.rng, conditions);
@@ -254,6 +275,38 @@ export class Customer {
   get wontReturn(): boolean {
     const accused = this.suspected && !this.wasGuilty;
     return this.angry || accused || this.mood < MOOD.wontReturnBelow;
+  }
+
+  /**
+   * Seconds of queuing they will put up with: their patience, less if they are in a bad mood, and
+   * more for each item they would be walking away from.
+   */
+  get tolerance(): number {
+    const [low, high] = QUEUE.moodScale;
+    const invested = Math.min(QUEUE.investedMost, this.picked.length * QUEUE.perItem);
+    return this.patience * (low + ((high - low) * this.mood) / 100) + invested;
+  }
+
+  /** How long a queue looks to them: their own guess, made worse by every person in it. */
+  perceivedWait(wait: number, ahead: number): number {
+    return wait * this.misjudge + ahead * QUEUE.perPersonAhead;
+  }
+
+  /** Whether they think a queue is worth joining. `share` is how much of their tolerance they allow. */
+  wouldJoin(wait: number, ahead: number, share: number = QUEUE.balkAt): boolean {
+    return this.perceivedWait(wait, ahead) <= this.tolerance * share;
+  }
+
+  /**
+   * Quick-trip shoppers look at the checkouts as they come in, and turn round if the queues look too
+   * long to bother. Returns true if they do.
+   */
+  glanceFromDoor(wait: number, ahead: number, world: CustomerWorld): boolean {
+    const quickTrip = (QUEUE.glanceFromDoor as readonly CustomerProfile[]).includes(this.profile);
+    if (!quickTrip || this.wouldJoin(wait, ahead, QUEUE.doorGlance)) return false;
+    this.stops.length = 0;
+    this.walkOut(world, WalkOut.TurnedRound);
+    return true;
   }
 
   get shrinkage(): boolean {
@@ -295,19 +348,29 @@ export class Customer {
         break;
       case CustomerState.WalkingToCheckout:
         if (arrived) {
-          this.checkout = world.chooseCheckout(this);
+          const checkout = world.chooseCheckout(this);
+          // Somebody coming from a self-checkout they could not use has already committed.
+          const fresh = !this.tillsOnly;
+          if (fresh && !this.wouldJoin(checkout.line.estimateWait(), checkout.queue.length)) {
+            this.walkOut(world, WalkOut.Balked);
+            break;
+          }
+          this.checkout = checkout;
           this.checkout.join(this);
           this.state = CustomerState.Queuing;
+          this.lookIn = QUEUE.lookEvery;
           this.moveUpQueue();
         }
         break;
       case CustomerState.Queuing:
         this.queueSeconds += dt;
         this.irritation += dt * ANGER.perSecondQueuing;
+        if (this.crossing && arrived) this.crossing = false;
         this.moveUpQueue();
-        // Whoever is next in line has no reason to give up now.
-        if (this.queueSeconds > this.patience && this.checkout?.queue[0] !== this) {
-          this.abandonQueue(world.map);
+        this.lookIn -= dt;
+        if (this.lookIn <= 0) {
+          this.lookIn = QUEUE.lookEvery;
+          this.reconsider(world);
         }
         break;
       case CustomerState.AwaitingHelp:
@@ -401,6 +464,8 @@ export class Customer {
     if (roll < ALARM.walkOut) {
       this.checkout?.removeFromQueue(this);
       this.abandoned = true;
+      this.walkedOutWhy = WalkOut.Fright;
+      this.cheer -= MOOD.walkedOut;
       this.leave(map);
       return { left: true, lost: value(this.basket) };
     }
@@ -482,6 +547,9 @@ export class Customer {
       abandoned: this.abandoned,
       mood: this.mood,
       wontReturn: this.wontReturn,
+      basketValue: this.basket.reduce((sum, item) => sum + item.price, 0),
+      walkedOut: this.walkedOutWhy,
+      switches: this.switches,
     };
   }
 
@@ -541,6 +609,7 @@ export class Customer {
     if (!stop) return;
     const found = world.takeStock(stop.position.shelf, stop.items.length);
     this.itemsPicked += found;
+    this.picked.push(...stop.items.slice(0, found));
     const missing = stop.items.slice(found);
     if (missing.length === 0) return;
     this.irritation += ANGER.soldOut;
@@ -569,16 +638,57 @@ export class Customer {
   }
 
   private moveUpQueue(): void {
-    if (!this.checkout) return;
+    if (!this.checkout || this.crossing) return;
     const slot = this.checkout.line.slot(this.checkout.queue.indexOf(this));
     const there = this.position.x === slot.x && this.position.y === slot.y;
     this.path = there ? [] : [slot];
   }
 
-  private abandonQueue(map: TileMap): void {
+  /**
+   * Looks at how the queue is going. They give up if they have waited longer than they will put up
+   * with, or if it now looks hopeless, unless they are nearly there. Otherwise they may move to a
+   * queue that looks quicker.
+   */
+  private reconsider(world: CustomerWorld): void {
+    const checkout = this.checkout;
+    if (!checkout || this.crossing) return;
+    const place = checkout.queue.indexOf(this);
+    this.stalled = place < this.lastPlace ? 0 : this.stalled + QUEUE.lookEvery;
+    this.lastPlace = place;
+    // Whoever is next in line has no reason to give up now.
+    if (place <= 0) return;
+    // A queue that has not moved for a while looks as if it will take at least that long again.
+    const remaining = Math.max(checkout.line.estimateWaitAt(place), this.stalled);
+    if (remaining < QUEUE.nearFront) return;
+    const tolerance = this.tolerance;
+    const ahead = this.perceivedWait(remaining, place);
+    if (this.queueSeconds > tolerance || this.queueSeconds + ahead > tolerance * QUEUE.hopeless) {
+      this.walkOut(world, WalkOut.Reneged);
+      return;
+    }
+    if (this.switches >= QUEUE.switchesMost) return;
+    const quicker = world.quickerLane(this, remaining);
+    if (!quicker) return;
+    checkout.removeFromQueue(this);
+    quicker.join(this);
+    this.checkout = quicker;
+    this.switches++;
+    this.crossing = true;
+    this.stalled = 0;
+    this.lastPlace = -1;
+    this.path =
+      world.map.findPath(this.position, quicker.line.slot(quicker.queue.length - 1)) ?? [];
+  }
+
+  /** Leaves their shopping where they stand and heads for the door. */
+  private walkOut(world: CustomerWorld, why: WalkOut): void {
     this.checkout?.removeFromQueue(this);
+    this.checkout = null;
     this.abandoned = true;
+    this.walkedOutWhy = why;
+    this.cheer -= why === WalkOut.TurnedRound ? MOOD.turnedRound : MOOD.walkedOut;
     this.angry ||= this.irritation >= this.limit;
-    this.leave(map);
+    world.walkedOut(this, why);
+    this.leave(world.map);
   }
 }

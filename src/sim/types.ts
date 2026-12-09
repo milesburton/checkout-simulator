@@ -133,6 +133,18 @@ export enum CustomerState {
   Gone = 'Gone',
 }
 
+/** Why somebody left without paying for their shopping. */
+export enum WalkOut {
+  /** Took one look at the queues and walked away. */
+  Balked = 'balked',
+  /** Gave up after queuing for a while. */
+  Reneged = 'reneged',
+  /** Saw the queues from the door and never started shopping. */
+  TurnedRound = 'turned round',
+  /** Frightened off by the police. */
+  Fright = 'fright',
+}
+
 export enum CheckoutKind {
   Self = 'self',
   Manned = 'manned',
@@ -220,6 +232,7 @@ export enum WarehouseState {
   Mopping = 'Mopping up a spill',
   Cleaning = 'Cleaning',
   MakingUpCage = 'Making up a cage for the shop floor',
+  ClearingUp = 'Clearing up shopping left behind',
 }
 
 export enum PalletLoad {
@@ -365,6 +378,11 @@ export interface CustomerMetrics {
   mood: number;
   /** Whether this visit put them off coming back. */
   wontReturn: boolean;
+  /** Retail value of everything they meant to buy. */
+  basketValue: number;
+  walkedOut: WalkOut | null;
+  /** Times they moved to a quicker queue. */
+  switches: number;
 }
 
 export interface LaneStats {
@@ -432,6 +450,31 @@ export interface WageStats {
   warehouse: number;
   /** The cashier in the petrol station kiosk. */
   forecourt: number;
+}
+
+/** People who walked out, the shopping they left behind, and the custom lost for good. */
+export interface WalkOutStats {
+  /** Looked at the queues at the checkouts and walked away. */
+  balked: number;
+  /** Gave up part way through queuing. */
+  reneged: number;
+  /** Saw the queues from the door and left without shopping. */
+  turnedRound: number;
+  /** Moves to a quicker queue. */
+  switched: number;
+  /** Retail value of the shopping left behind. */
+  value: number;
+  /** Baskets and trolleys left behind, and how many are still on the floor. */
+  goBacks: number;
+  onFloor: number;
+  itemsReturned: number;
+  itemsBinned: number;
+  /** What the binned food cost the store. Included in net profit. */
+  binnedCost: number;
+  /** Staff seconds spent clearing up. */
+  staffSeconds: number;
+  /** A year of spending by the customers who will not come back. */
+  futureSpendLost: number;
 }
 
 export interface MoodStats {
@@ -538,6 +581,7 @@ export interface StoreStats {
   access: AccessStats;
   fuel: FuelStats;
   mood: MoodStats;
+  walkOuts: WalkOutStats;
   lanes: Record<CheckoutKind, LaneStats>;
 }
 

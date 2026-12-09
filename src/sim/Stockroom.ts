@@ -4,6 +4,7 @@ import type { Tile, TileMap } from '../tileMap';
 import { clamp, followPath, randomChoice, randomInt, randomRange } from '../utils';
 import type { Rng } from '../utils';
 import { PalletLoad, TileType, WarehouseState } from './types';
+import type { StaffJob } from './jobs';
 import type { Point } from './types';
 
 type Section = keyof typeof WAREHOUSE.capacity;
@@ -93,6 +94,8 @@ export interface WarehouseWorld {
   readonly lorry: LorryVisit | null;
   readonly spills: readonly Spill[];
   spillMopped(spill: Spill): void;
+  /** Shopping somebody left behind, to put back or throw away. */
+  claimGoBack(): StaffJob | null;
 }
 
 const ROUTINE: ReadonlySet<WarehouseState> = new Set([
@@ -111,6 +114,8 @@ export class WarehouseWorker {
 
   private pallet = PalletLoad.Full;
   private spill: Spill | null = null;
+  /** A go-back they are clearing up. */
+  job: StaffJob | null = null;
   private path: Point[] = [];
   private timer = 0;
 
@@ -135,6 +140,13 @@ export class WarehouseWorker {
       this.state = WarehouseState.Idle;
       this.path = [];
       this.timer = 0;
+    }
+    if (this.job) {
+      if (this.job.update(this.position, dt, map)) {
+        this.job = null;
+        this.state = WarehouseState.Idle;
+      }
+      return;
     }
     if (!followPath(this.position, this.path, WAREHOUSE.speed * dt)) return;
     this.timer -= dt;
@@ -178,13 +190,19 @@ export class WarehouseWorker {
     }
   }
 
-  private findWork({ map, stockroom, spills }: WarehouseWorld, lorry: LorryVisit | null): void {
+  private findWork(world: WarehouseWorld, lorry: LorryVisit | null): void {
+    const { map, stockroom, spills } = world;
     const spill = spills.find((each) => !each.claimed);
     // With a lorry in, only one of the team can be spared for the shop floor.
-    if (spill && (!lorry || this.id === 0)) {
+    const spare = !lorry || this.id === 0;
+    const goBack = spare && !spill ? world.claimGoBack() : null;
+    if (spill && spare) {
       spill.claimed = true;
       this.spill = spill;
       this.goTo(map, WarehouseState.Mopping, spill, randomRange(this.rng, ...WAREHOUSE.mopping));
+    } else if (goBack) {
+      this.job = goBack;
+      this.state = WarehouseState.ClearingUp;
     } else if (lorry) {
       this.pallet = lorry.nextPallet();
       this.goTo(map, WarehouseState.Unloading, this.dock(), WAREHOUSE.lift);

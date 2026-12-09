@@ -46,6 +46,8 @@ function visitSelfCheckout(customer: Customer, till: Point | null) {
       chooseCheckout: () => checkout,
       takeStock: (_shelf, wanted) => wanted,
       reportMissing: () => {},
+      quickerLane: () => null,
+      walkedOut: () => {},
       speedAt: () => 1,
     });
     if (customer.tillsOnly) break;

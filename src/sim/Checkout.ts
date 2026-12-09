@@ -63,10 +63,14 @@ export class QueueLine {
 
   /** Expected seconds before somebody joining now would start being served. */
   estimateWait(): number {
-    const queued = this.customers.reduce(
-      (sum, customer) => sum + this.lanes[0].estimateService(customer.itemsLeft),
-      0,
-    );
+    return this.estimateWaitAt(this.customers.length);
+  }
+
+  /** Expected seconds before whoever is `place` in the queue (0 for the front) is served. */
+  estimateWaitAt(place: number): number {
+    const queued = this.customers
+      .slice(0, place)
+      .reduce((sum, customer) => sum + this.lanes[0].estimateService(customer.itemsLeft), 0);
     const nextFree = Math.min(
       ...this.lanes.map((lane) =>
         lane.current ? lane.estimateService(lane.current.itemsLeft) : 0,

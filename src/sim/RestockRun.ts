@@ -3,6 +3,8 @@ import { LAYOUT } from '../tileMap';
 import type { Tile, TileMap } from '../tileMap';
 import { followPath } from '../utils';
 import type { Stockroom } from './Stockroom';
+import { Carried } from './jobs';
+import type { StaffJob } from './jobs';
 import { Category } from './types';
 import type { Point } from './types';
 
@@ -15,7 +17,8 @@ enum Phase {
 }
 
 /** One trip with a cage of stock: out from the stockroom, along some shelves, and back. */
-export class RestockRun {
+export class RestockRun implements StaffJob {
+  readonly sign = 'Restocking';
   load = 0;
   readonly section: 'ambient' | 'frozen';
 
@@ -39,6 +42,10 @@ export class RestockRun {
   /** The cage exists from the moment it is loaded until it is put back. */
   get hasCage(): boolean {
     return this.phase !== Phase.Fetching;
+  }
+
+  get carried(): Carried | null {
+    return this.hasCage ? Carried.Cage : null;
   }
 
   /** True while the cage is out on the shop floor, in everybody's way. */
