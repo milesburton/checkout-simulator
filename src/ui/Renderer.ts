@@ -7,6 +7,8 @@ import type { Courier } from '../sim/Courier';
 import { mobilityOf } from '../sim/Customer';
 import type { Customer } from '../sim/Customer';
 import type { Guardian } from '../sim/Guardian';
+import { Carried } from '../sim/jobs';
+import type { StaffJob } from '../sim/jobs';
 import type { SecurityGuard } from '../sim/SecurityGuard';
 import type { WarehouseWorker } from '../sim/Stockroom';
 import type { Store } from '../sim/Store';
@@ -55,6 +57,7 @@ import {
   drawMoodFace,
   drawShopper,
   drawThought,
+  drawLeftBehind,
   drawWetFloor,
   drawWetFloorSign,
   thoughtSize,
@@ -243,6 +246,18 @@ function walkerLook(walker: Walker, seed: number): Look {
 }
 
 /** Draws the store in an isometric view. Anything that can overlap is drawn from far to near. */
+const CARRIED: Readonly<Record<Carried, Carrying>> = {
+  [Carried.Cage]: Carrying.Cage,
+  [Carried.Basket]: Carrying.Basket,
+  [Carried.Trolley]: Carrying.Trolley,
+};
+
+/** What a member of staff has with them for the job they are doing. */
+function carryingFor(run: StaffJob | null): Carrying {
+  const carried = run?.carried;
+  return carried ? CARRIED[carried] : Carrying.Nothing;
+}
+
 export class Renderer {
   private scenery: { map: TileMap; floor: HTMLCanvasElement; fixtures: Fixtures } | null = null;
   /** Remembers where people were last frame, to work out which way they face. */
@@ -345,6 +360,13 @@ export class Renderer {
       ...store.customers.map((customer) => this.customerPart(map, customer)),
       ...store.guardians.map((guardian) => this.guardianPart(guardian)),
       ...store.cashiers.map((cashier) => this.cashierPart(cashier)),
+      ...store.goBacks.map(({ id, position, items, trolley }) => {
+        const spot = { x: position.x + 0.5, y: position.y + 0.5 };
+        return {
+          depth: spot.x + spot.y,
+          draw: () => drawLeftBehind(this.ctx, spot, { id, items: items.length, trolley }),
+        };
+      }),
       ...store.securityGuards.map((guard) => this.securityPart(guard)),
       ...(store.police ? this.policeParts(store.police) : []),
       ...store.thieves.map((thief) => this.thiefPart(thief)),
@@ -451,7 +473,8 @@ export class Renderer {
     const paid = customer.state === CustomerState.Leaving && !customer.abandoned;
     let carrying = paid ? Carrying.Bag : Carrying.Basket;
     if (customer.abandoned) carrying = Carrying.Nothing;
-    if (customer.profile === CustomerProfile.Bulk) carrying = Carrying.Trolley;
+    if (customer.profile === CustomerProfile.Bulk && !customer.abandoned)
+      carrying = Carrying.Trolley;
     if (customer.mobility !== Mobility.OnFoot) carrying = Carrying.Nothing;
     let items = customer.itemsPicked - customer.itemsScanned;
     if (paid) items = customer.basket.length;
@@ -499,7 +522,7 @@ export class Renderer {
       id: guardian.id + 900,
       action,
       top: STAFF_COLOURS.guardian,
-      carrying: run?.hasCage ? Carrying.Cage : Carrying.Nothing,
+      carrying: carryingFor(run),
       items: run?.load ?? 0,
       vest: true,
     });
@@ -523,7 +546,7 @@ export class Renderer {
       action,
       ...this.staffHat,
       top: STAFF_COLOURS.cashier,
-      carrying: run?.hasCage ? Carrying.Cage : Carrying.Nothing,
+      carrying: carryingFor(run),
       items: run?.load ?? 0,
       seated: state === CashierState.OnBreak,
     });
@@ -565,12 +588,16 @@ export class Renderer {
     const mops =
       worker.state === WarehouseState.Cleaning || worker.state === WarehouseState.Mopping;
     if (mops) carrying = Carrying.Mop;
-    return this.personPart(worker, null, {
+    const { job } = worker;
+    if (job) carrying = carryingFor(job);
+    let items = carrying === Carrying.Cage ? 80 : 0;
+    if (job) items = job.load;
+    return this.personPart(worker, job?.filling ?? null, {
       id: worker.id + 1200,
       action: mops ? undefined : Action.Reaching,
       top: STAFF_COLOURS.warehouse,
       carrying,
-      items: carrying === Carrying.Cage ? 80 : 0,
+      items,
       working: mops && worker.isSettled,
       vest: true,
       headwear: '#f2c531',
@@ -896,7 +923,7 @@ export class Renderer {
       const behind = aisleSigns.find(
         (sign) => Math.abs(sign.x - at.x) < 100 && Math.abs(sign.y - at.y) < 26,
       );
-      this.sign('Restocking', behind ? { x: at.x, y: behind.y - 26 } : at, '#8a5a14');
+      this.sign(worker.run.sign, behind ? { x: at.x, y: behind.y - 26 } : at, '#8a5a14');
     }
     const { wallX, dividerY, freezer } = LAYOUT.backRooms;
     const freezerSign = project(wallX + 6, freezer + 2, 54);

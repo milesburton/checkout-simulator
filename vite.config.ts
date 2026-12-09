@@ -41,6 +41,8 @@ export default defineConfig({
     testTimeout: 90_000,
     environment: 'node',
     coverage: {
+      // json-summary feeds the README badges (scripts/badges.mjs).
+      reporter: ['text', 'html', 'json-summary'],
       // The drawing code is covered by the browser test instead.
       include: ['src/sim/**', 'src/buildInfo.ts', 'src/utils.ts', 'src/tileMap.ts', 'src/data.ts'],
       thresholds: { statements: 80, branches: 80, functions: 80, lines: 80 },

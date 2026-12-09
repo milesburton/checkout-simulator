@@ -17,6 +17,7 @@ import {
 } from '../../src/sim/types';
 import type { SimConfig } from '../../src/sim/types';
 import { LAYOUT } from '../../src/tileMap';
+import type { Tile } from '../../src/tileMap';
 
 /** Runs a store second by second, calling `check` after each. */
 function watch(config: Partial<SimConfig>, seconds: number, check: (store: Store) => void): Store {
@@ -56,10 +57,17 @@ describe('stock', () => {
   it('runs down and is topped up again by staff from the tills', () => {
     let restocked = false;
     let lowest = 1;
-    const store = watch({ customersPerMinute: 14, selfCheckoutRatio: 0.25 }, 3600, (each) => {
+    let refilled = false;
+    const filled = new Set<Tile>();
+    watch({ customersPerMinute: 14, selfCheckoutRatio: 0.25 }, 3600, (each) => {
       const { shelfFill, staff } = each.getStats();
       lowest = Math.min(lowest, shelfFill);
       if (staff.restocking > 0) restocked = true;
+      for (const cashier of each.cashiers) {
+        const shelf = cashier.run?.filling;
+        if (shelf) filled.add(shelf);
+      }
+      if ([...filled].some((shelf) => shelf.stock === STOCK.shelfCapacity)) refilled = true;
       const levels = each.map.shelves.map((shelf) => shelf.stock);
       if (Math.min(...levels) < 0 || Math.max(...levels) > STOCK.shelfCapacity) {
         throw new Error('A shelf holds an impossible amount of stock');
@@ -67,7 +75,7 @@ describe('stock', () => {
     });
     expect(lowest).toBeLessThan(0.85);
     expect(restocked).toBe(true);
-    expect(store.map.shelves.some((shelf) => shelf.stock === STOCK.shelfCapacity)).toBe(true);
+    expect(refilled).toBe(true);
   });
 
   it('falls to the guardians when there are no cashiers', () => {

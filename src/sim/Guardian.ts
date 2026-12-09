@@ -6,6 +6,7 @@ import type { EventEmitter, Rng } from '../utils';
 import type { Checkout, HelpRequest } from './Checkout';
 import type { Courier, Errand } from './Courier';
 import type { Customer } from './Customer';
+import type { StaffJob } from './jobs';
 import type { RestockRun } from './RestockRun';
 import { GuardianJob, GuardianState, HelpReason } from './types';
 import type { Point, SimEvents } from './types';
@@ -32,6 +33,8 @@ export interface GuardianWorld {
   callPoliceTo(request: HelpRequest): boolean;
   /** A restocking trip for a guardian, in stores with no cashiers to do it. */
   claimGuardianRestock(): RestockRun | null;
+  /** Shopping somebody left behind, to put back or throw away. */
+  claimGoBack(): StaffJob | null;
 }
 
 /** Roams between posts and the aisles, and goes to any self-checkout that calls for help. */
@@ -40,7 +43,7 @@ export class Guardian {
   state = GuardianState.Patrolling;
   request: HelpRequest | null = null;
   interventions = 0;
-  run: RestockRun | null = null;
+  run: StaffJob | null = null;
   courier: Courier | null = null;
   job = GuardianJob.Walking;
   /** What they are looking at while they do it. */
@@ -82,7 +85,7 @@ export class Guardian {
       } else if (request) {
         this.respondTo(request, world.map);
       } else {
-        this.run = world.claimGuardianRestock();
+        this.run = world.claimGoBack() ?? world.claimGuardianRestock();
         if (this.run) {
           this.state = GuardianState.Restocking;
           this.path = [];

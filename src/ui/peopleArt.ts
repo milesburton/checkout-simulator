@@ -577,6 +577,35 @@ function drawHandheld(ctx: Ctx, floor: Floor, heading: number, look: Look): void
   line(ctx, [grip.x - 4, grip.y + 6, grip.x, grip.y, grip.x + 4, grip.y + 6], '#20262a', 1.1);
 }
 
+/** A basket or trolley somebody left on the floor when they walked out. */
+export function drawLeftBehind(
+  ctx: Ctx,
+  { x, y }: Point,
+  { id, items, trolley }: { id: number; items: number; trolley: boolean },
+): void {
+  const heading = noise(id, 41) * Math.PI * 2;
+  const cos = Math.cos(heading);
+  const sin = Math.sin(heading);
+  const back = trolley ? 0.66 : 0;
+  const floor: Floor = (forward, side) => ({
+    x: x + cos * (forward - back) - sin * side,
+    y: y + sin * (forward - back) + cos * side,
+  });
+  const look: Look = { id, top: '', carrying: Carrying.Nothing, items };
+  if (trolley) {
+    drawTrolley(ctx, floor, heading, look);
+    return;
+  }
+  const centre = floor(0, 0);
+  const shadow = project(centre.x, centre.y);
+  ellipse(ctx, shadow.x + 1, shadow.y + 1, 7, 3.5, 'rgba(25, 20, 15, 0.22)');
+  turnedBox(ctx, centre, heading, 0.42, 0.28, 0, 6, '#48545b');
+  for (let i = 0; i < Math.min(3, items); i++) {
+    const spot = floor(-0.12 + i * 0.12, 0);
+    turnedBox(ctx, spot, heading, 0.1, 0.16, 6, 3, pick(GROCERIES, noise(id, i, 5)));
+  }
+}
+
 const MOODS = ['#d64534', '#e8873a', '#e8c23a', '#8fbf45', '#3fa34d'];
 
 /** A small face over somebody's head: red and frowning to green and smiling, for 0 to 100. */

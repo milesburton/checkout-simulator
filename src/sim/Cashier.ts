@@ -2,7 +2,7 @@ import { STAFF } from '../data';
 import type { TileMap } from '../tileMap';
 import { followPath } from '../utils';
 import type { Checkout } from './Checkout';
-import type { RestockRun } from './RestockRun';
+import type { StaffJob } from './jobs';
 import { CashierState } from './types';
 import type { Point } from './types';
 
@@ -10,7 +10,7 @@ import type { Point } from './types';
 export class Cashier {
   readonly position: Point;
   state = CashierState.OnTill;
-  run: RestockRun | null = null;
+  run: StaffJob | null = null;
   /** Off the till because of a row, not for a normal break. */
   upset = false;
 
@@ -47,7 +47,7 @@ export class Cashier {
     this.closeLane();
   }
 
-  startRestocking(run: RestockRun): void {
+  startRestocking(run: StaffJob): void {
     this.run = run;
     this.closeLane();
   }

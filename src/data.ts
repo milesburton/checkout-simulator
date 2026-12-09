@@ -381,6 +381,69 @@ export const MOOD = {
   quickWithin: 30,
   /** Anybody who leaves below this, loses their temper or is wrongly accused does not come back. */
   wontReturnBelow: 25,
+  /** How much walking out hurts: after queuing or reaching the checkouts, and from the door. */
+  walkedOut: 40,
+  turnedRound: 15,
+} as const;
+
+/**
+ * How shoppers decide about a queue. Like real shoppers, they judge it by what they can see: how
+ * many people are ahead and how full their baskets are. Illustrative figures.
+ */
+export const QUEUE = {
+  /**
+   * What somebody will put up with is their patience, scaled by their mood (a grumpy shopper puts
+   * up with less), plus a little for every item they have picked: walking away from a full trolley
+   * means doing the shop again somewhere else.
+   */
+  moodScale: [0.6, 1.1],
+  perItem: 6,
+  investedMost: 300,
+  /** Everybody misjudges the wait by their own factor in this range. */
+  misjudge: [0.75, 1.35],
+  /** Each person ahead makes it look this many seconds longer again: long lines look worse than they are. */
+  perPersonAhead: 6,
+  /** On reaching the checkouts they walk away rather than join if the wait looks longer than this share of what they will put up with. */
+  balkAt: 0.75,
+  /** Quick-trip shoppers glance at the checkouts from the door and turn round at this share. */
+  doorGlance: 0.9,
+  glanceFromDoor: [CustomerProfile.Lunch, CustomerProfile.Alcohol],
+  /** Seconds between each look at how the queue is going. */
+  lookEvery: 5,
+  /** Once queuing they give up when they have waited longer than they will put up with, or when the wait so far plus what is left looks longer than this multiple of it. */
+  hopeless: 1.4,
+  /** Nobody gives up with this little left to wait. */
+  nearFront: 45,
+  /** They move to another queue if it looks at least this much quicker, at most this many times. */
+  switchGain: 45,
+  switchesMost: 2,
+} as const;
+
+/** Shopping left behind by somebody who walked out. Staff call these go-backs. */
+export const GO_BACKS = {
+  /** Seconds to pick up a basket or trolley, to put each item back, and to throw food away. */
+  pickUp: 8,
+  perItem: 3,
+  binSeconds: 20,
+  /**
+   * Chilled and frozen food that has been out of the fridge cannot be sold, so all of it is thrown
+   * away. Everything else goes back on the shelf.
+   */
+  binned: [Category.FoodToGo, Category.Dairy, Category.Chilled, Category.Frozen],
+  /** If no guardian has picked it up after this long, a cashier closes their till to do it. */
+  cashierAfter: 90,
+  /**
+   * Like real staff, whoever goes to fetch one gathers any others nearby into a cage, up to this many
+   * items, and puts everything back in one round of the store.
+   */
+  gatherWithin: 8,
+  cageItems: 120,
+} as const;
+
+/** Values the custom lost when somebody will not come back. Illustrative. */
+export const RETURN_BUSINESS = {
+  /** How many more visits a year a typical customer would have made. */
+  visitsPerYear: 26,
 } as const;
 
 /** Cars and people in front of the store. Speeds in tiles per second. */
@@ -450,6 +513,8 @@ export const DISRUPTION = {
   restocking: { radius: 1.4, speed: 0.35 },
   incident: { radius: 3, speed: 0.4 },
   spill: { radius: 1.6, speed: 0.4 },
+  /** A basket or trolley left on the floor. */
+  goBack: { radius: 1.1, speed: 0.6 },
   /** Just inside the entrance, in rain or snow. */
   wetFloor: { radius: 4, speed: 0.65 },
 } as const;

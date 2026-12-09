@@ -231,6 +231,8 @@ export class CarPark {
   private readonly rides = new Map<number, VehicleKind>();
   /** Seconds until the door of the bus at the stop is free, and how long it has been open. */
   private busDoor = { busy: 0, open: 0 };
+  /** When somebody last got into each vehicle. */
+  private readonly lastAboard = new WeakMap<Vehicle, number>();
   private nextBus: number = OUTSIDE.firstBus;
   private lorry: Vehicle | null = null;
   private police: { at: number; car: Vehicle | null; gotOut: boolean } | null = null;
@@ -705,6 +707,9 @@ export class CarPark {
         walker.gettingIn = true;
         walker.steps = [{ to: TAXI_DOOR }, { wait: OUTSIDE.taxiDoor }];
       } else if (boards && walker.gettingIn) {
+        // One at a time up the step: anybody else at the door waits a moment.
+        if (this.lastAboard.get(boards) === this.clock) return;
+        this.lastAboard.set(boards, this.clock);
         boards.aboard++;
         walker.boards = null;
         if (boards.kind === VehicleKind.Bus) {

@@ -210,7 +210,7 @@ describe('getStats', () => {
     expect(stats.netProfit).toBeCloseTo(-labour - equipment - stats.totalShrinkage + fuel);
   });
 
-  it('derives net profit from margin, labour, equipment, shrinkage and fuel', () => {
+  it('derives net profit from margin, labour, equipment, shrinkage, binned food and fuel', () => {
     const store = new Store();
     store.advance(1800);
     const stats = store.getStats();
@@ -220,7 +220,8 @@ describe('getStats', () => {
         stats.totalLaborCost -
         stats.totalEquipmentCost -
         stats.totalCommission -
-        stats.totalShrinkage +
+        stats.totalShrinkage -
+        stats.walkOuts.binnedCost +
         stats.fuel.litres * FUEL.marginPerLitre,
     );
   });

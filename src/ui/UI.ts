@@ -156,6 +156,17 @@ export class UI {
     moodNow: element('stat-mood-now', HTMLElement),
     moodLeaving: element('stat-mood-leaving', HTMLElement),
     wontReturn: element('stat-wont-return', HTMLElement),
+    turnedRound: element('stat-turned-round', HTMLElement),
+    balked: element('stat-balked', HTMLElement),
+    reneged: element('stat-reneged', HTMLElement),
+    switched: element('stat-switched', HTMLElement),
+    goBacks: element('stat-go-backs', HTMLElement),
+    onFloor: element('stat-on-floor', HTMLElement),
+    goBackItems: element('stat-go-back-items', HTMLElement),
+    binned: element('stat-binned', HTMLElement),
+    clearingUp: element('stat-clearing-up', HTMLElement),
+    walkedOutValue: element('stat-walked-out-value', HTMLElement),
+    futureSpend: element('stat-future-spend', HTMLElement),
     accessCustomers: element('stat-access-customers', HTMLElement),
     accessGaveUp: element('stat-access-gave-up', HTMLElement),
     accessHelped: element('stat-access-helped', HTMLElement),
@@ -503,6 +514,18 @@ export class UI {
     const left = stats.customersServed + stats.customersAbandoned;
     const share = left === 0 ? '' : ` (${Math.round((100 * mood.wontReturn) / left)}%)`;
     setText(this.stats.wontReturn, `${mood.wontReturn}${share}`);
+    const { walkOuts: out } = stats;
+    setText(this.stats.turnedRound, String(out.turnedRound));
+    setText(this.stats.balked, String(out.balked));
+    setText(this.stats.reneged, String(out.reneged));
+    setText(this.stats.switched, String(out.switched));
+    setText(this.stats.goBacks, String(out.goBacks));
+    setText(this.stats.onFloor, String(out.onFloor));
+    setText(this.stats.goBackItems, `${out.itemsReturned} / ${out.itemsBinned}`);
+    setText(this.stats.binned, poundsAndPence.format(out.binnedCost));
+    setText(this.stats.clearingUp, `${Math.round(out.staffSeconds / 60)} min`);
+    setText(this.stats.walkedOutValue, pounds.format(out.value));
+    setText(this.stats.futureSpend, pounds.format(out.futureSpendLost));
     setText(this.stats.accessCustomers, String(access.customers));
     setText(this.stats.accessGaveUp, String(access.gaveUp));
     setText(this.stats.accessHelped, String(access.helped));

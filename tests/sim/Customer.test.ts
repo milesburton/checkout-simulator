@@ -1,9 +1,15 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { CATALOG, ECONOMICS, ERRORS, PROFILES } from '../../src/data';
+import { CATALOG, ECONOMICS, ERRORS, PROFILES, QUEUE } from '../../src/data';
 import { MannedCheckout, SelfCheckout } from '../../src/sim/Checkout';
 import type { Checkout } from '../../src/sim/Checkout';
 import { Customer } from '../../src/sim/Customer';
-import { CheckoutKind, CustomerProfile, CustomerState, ScanOutcome } from '../../src/sim/types';
+import {
+  CheckoutKind,
+  CustomerProfile,
+  CustomerState,
+  ScanOutcome,
+  WalkOut,
+} from '../../src/sim/types';
 import type { SimEvents } from '../../src/sim/types';
 import { LAYOUT, TileMap } from '../../src/tileMap';
 import { EventEmitter } from '../../src/utils';
@@ -62,6 +68,8 @@ describe('state machine', () => {
       chooseCheckout: () => checkout,
       takeStock: (_shelf, wanted) => wanted,
       reportMissing: () => {},
+      quickerLane: () => null,
+      walkedOut: () => {},
       speedAt: () => 1,
     });
     if (!serve) return;
@@ -112,15 +120,23 @@ describe('state machine', () => {
     while (first.state !== CustomerState.Queuing) step(first, false);
     while (second.state !== CustomerState.Queuing) step(second, false);
 
-    const wait = Math.max(first.patience, second.patience) + 5;
-    for (let t = 0; t < wait; t += DT) {
+    // Nobody is being served, so the queue never moves.
+    const limit = 2 * Math.max(first.patience, second.patience);
+    for (let t = 0; t < limit && !second.abandoned; t += DT) {
       step(first, false);
       step(second, false);
     }
     expect(first.state).toBe(CustomerState.Queuing);
     expect(second.abandoned).toBe(true);
+    expect(second.queueSeconds).toBeLessThanOrEqual(
+      second.patience * QUEUE.moodScale[1] + QUEUE.investedMost,
+    );
     expect(checkout.queue).toEqual([first]);
-    expect(second.metrics(clock)).toMatchObject({ grossRevenue: 0, servedBy: null });
+    expect(second.metrics(clock)).toMatchObject({
+      grossRevenue: 0,
+      servedBy: null,
+      walkedOut: WalkOut.Reneged,
+    });
   });
 
   it('waits for an age check at a self-checkout, and only once per visit', () => {
