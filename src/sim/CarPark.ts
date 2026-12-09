@@ -1,29 +1,28 @@
-import { OUTSIDE, POLICE, PROFILES } from '../data';
+import { OUTSIDE, PROFILES } from '../data';
 import { createRng, followPath, randomInt, randomRange } from '../utils';
 import type { Rng } from '../utils';
 import { DoorLine } from './carPark/DoorLine';
+import { blankVehicle, blankWalker } from './carPark/factory';
+import { Lorry } from './carPark/Lorry';
+import { PoliceCar } from './carPark/PoliceCar';
 import { drive, driveOff, policeDriveOff } from './carPark/driving';
 import {
   BAY_COUNT,
   BUS_DOOR,
   BUS_PATH,
   CAR_PARK,
-  DOCK_BAY,
-  DOCK_Y,
   FAR_LANE,
   NEAR_LANE,
-  OFFICER_IDS,
   PATH_ENDS,
   PATH_Y,
-  POLICE_BAY,
   ROAD_ENDS,
-  SERVICE_X,
   SPACE_QUEUE,
   TAXI_DOOR,
   WAY_IN,
   WAY_OUT,
   bayCentre,
   bayHeading,
+  busRoute,
   doorway,
   entranceDoor,
   exitDoor,
@@ -31,12 +30,11 @@ import {
   laneOf,
   nearestReturn,
   pathLength,
-  policeRoute,
   routeFromBay,
   routeFromStore,
   taxiRoute,
 } from './carPark/layout';
-import type { Arrival, Inbound, Load, Vehicle, Visitor, Walker } from './carPark/types';
+import type { Arrival, Inbound, Load, Street, Vehicle, Visitor, Walker } from './carPark/types';
 import type { Conditions } from './conditions';
 import { CustomerProfile, VehicleKind } from './types';
 import type { Point } from './types';
@@ -57,7 +55,7 @@ export type { Arrival, Load, Vehicle, Visitor, Walker } from './carPark/types';
  * full car park hold customers up or lose them. Where everything is lives in carPark/layout, and how
  * vehicles move in carPark/driving.
  */
-export class CarPark {
+export class CarPark implements Street {
   vehicles: Vehicle[] = [];
   walkers: Walker[] = [];
 
@@ -83,8 +81,8 @@ export class CarPark {
   /** When somebody last got into each vehicle. */
   private readonly lastAboard = new WeakMap<Vehicle, number>();
   private nextBus: number = OUTSIDE.firstBus;
-  private lorry: Vehicle | null = null;
-  private police: { at: number; car: Vehicle | null; gotOut: boolean } | null = null;
+  private readonly lorry = new Lorry();
+  private readonly policeCar = new PoliceCar();
   private clock = 0;
   private nextId = 0;
   private untilPasser = 2;
@@ -199,7 +197,7 @@ export class CarPark {
     const isCourier = visitor.profile === null;
     const door = isCourier ? entranceDoor() : exitDoor();
     const vehicle = this.vehicles.find((each) => each.owner === visitor.id) ?? null;
-    const walker = this.createWalker(visitor, door, load);
+    const walker = this.newWalker(visitor, door, load);
     if (vehicle === null || vehicle.bay === null) {
       const cameBy = this.rides.get(visitor.id);
       this.rides.delete(visitor.id);
@@ -213,7 +211,7 @@ export class CarPark {
         route = taxiRoute(door);
       } else if (cameBy === VehicleKind.Bus || roll < OUTSIDE.taxi + OUTSIDE.busHome) {
         walker.waitsForBus = true;
-        route = this.busRoute(door);
+        route = busRoute(this.rng, door);
       }
       walker.steps = route.map((to) => ({ to }));
     } else {
@@ -244,7 +242,7 @@ export class CarPark {
   /** Runs for it. */
   thiefEscaped(id: number, door: Point, load: Load): void {
     const from = doorway(door);
-    const thief = this.createWalker({ id, profile: null }, from, load);
+    const thief = this.newWalker({ id, profile: null }, from, load);
     thief.isThief = true;
     thief.speed = 3;
     thief.steps = [...this.streetRoute(from)].reverse().map((to) => ({ to }));
@@ -253,62 +251,36 @@ export class CarPark {
 
   /** Sets a lorry off towards the stockroom. It has WAREHOUSE.notice seconds to get there. */
   sendLorry(): void {
-    const lorry = this.createVehicle(VehicleKind.Lorry);
-    Object.assign(lorry, { x: ROAD_ENDS.left, y: NEAR_LANE, bay: DOCK_BAY });
-    lorry.legs = [
-      { to: { x: SERVICE_X, y: NEAR_LANE }, speed: OUTSIDE.roadSpeed },
-      { to: { x: SERVICE_X, y: DOCK_Y }, speed: OUTSIDE.laneSpeed },
-      { to: bayCentre(DOCK_BAY), reverse: true, speed: OUTSIDE.parkingSpeed },
-    ];
-    this.lorry = lorry;
-    this.vehicles.push(lorry);
+    this.lorry.send(this);
   }
 
   /** Traffic can make it late. */
   get lorryIsIn(): boolean {
-    return this.lorry?.legs.length === 0;
+    return this.lorry.isIn;
   }
 
   lorryLeaves(): void {
-    if (!this.lorry) return;
-    this.lorry.bay = null;
-    this.lorry.legs = [
-      { to: { x: SERVICE_X, y: DOCK_Y }, speed: OUTSIDE.parkingSpeed },
-      { to: { x: SERVICE_X, y: NEAR_LANE }, speed: OUTSIDE.laneSpeed },
-      { to: { x: ROAD_ENDS.right, y: NEAR_LANE }, speed: OUTSIDE.roadSpeed },
-    ];
-    this.lorry = null;
+    this.lorry.leave();
   }
 
   /** Officers will walk in at the given time. */
   expectPolice(at: number): void {
-    this.police = { at, car: null, gotOut: false };
+    this.policeCar.expect(at);
   }
 
   /** They have come out again, with whoever they arrested. */
   policeLeave(thieves: readonly number[]): void {
-    const car = this.police?.car;
-    if (!car) return;
-    this.police = null;
-    const route = policeRoute();
-    const party = [...OFFICER_IDS, ...thieves].map((id, place) => {
-      const walker = this.createWalker({ id, profile: null }, route[0], { items: 0 });
-      const isOfficer = OFFICER_IDS.includes(id);
-      const steps = route.slice(1).map((to) => ({ to: { x: to.x + place * 0.5, y: to.y } }));
-      return Object.assign(walker, {
-        isOfficer,
-        isThief: !isOfficer,
-        speed: 1.2,
-        steps,
-        boards: car,
-      });
-    });
-    this.walkers.push(...party);
+    this.policeCar.leave(this, thieves);
+  }
+
+  /** The store clock at the last update. */
+  get now(): number {
+    return this.clock;
   }
 
   update(dt: number, clock: number): void {
     this.clock = clock;
-    this.bringPolice();
+    this.policeCar.update(this);
     this.runBuses();
     this.scheduled = this.scheduled.filter(({ at, vehicle }) => {
       if (at > clock) return true;
@@ -348,42 +320,6 @@ export class CarPark {
     const moving = this.vehicles.filter((each) => each.legs.length > 0);
     for (const vehicle of moving) drive(vehicle, moving, this.walkers, dt);
     this.vehicles = this.vehicles.filter((each) => each.legs.length > 0 || each.bay !== null);
-  }
-
-  private bringPolice(): void {
-    const { police } = this;
-    if (!police) return;
-    const left = police.at - this.clock;
-    if (!police.car && left <= POLICE.drive) {
-      const car = this.createVehicle(VehicleKind.Police);
-      const lane = CAR_PARK.lanes[0] + CAR_PARK.laneWidth / 2;
-      const { x } = CAR_PARK.policeStop;
-      // Down the middle of the road, past whatever is queuing.
-      const middle = (NEAR_LANE + FAR_LANE) / 2;
-      Object.assign(car, { x: ROAD_ENDS.left, y: middle, bay: POLICE_BAY });
-      car.legs = [
-        { to: { x: WAY_IN, y: middle }, speed: OUTSIDE.policeSpeed },
-        { to: { x: WAY_IN, y: lane }, speed: OUTSIDE.laneSpeed },
-        { to: { x: x - 6, y: lane }, speed: OUTSIDE.laneSpeed },
-        { to: CAR_PARK.policeStop, speed: OUTSIDE.laneSpeed },
-      ];
-      police.car = car;
-      this.vehicles.push(car);
-    }
-    if (police.car && !police.gotOut && left <= POLICE.getOut) {
-      police.gotOut = true;
-      // Like lorries, they are on time even if the traffic was not.
-      Object.assign(police.car, CAR_PARK.policeStop, { legs: [], heading: 0 });
-      const route = policeRoute().reverse();
-      OFFICER_IDS.forEach((id, place) => {
-        const walker = this.createWalker({ id, profile: null }, route[0], { items: 0 });
-        walker.isOfficer = true;
-        walker.position.x += place * 0.8;
-        walker.speed = pathLength(route) / Math.max(1, left);
-        walker.steps = route.slice(1).map((to) => ({ to: { x: to.x + place * 0.6, y: to.y } }));
-        this.walkers.push(walker);
-      });
-    }
   }
 
   /** Gives spaces to whoever has been looking longest. Some drivers give up. */
@@ -487,7 +423,7 @@ export class CarPark {
   /** Puts somebody on a bus, if one stops at the right time for them. */
   private busFor(visitor: Visitor, pace: number): Inbound | null {
     if (visitor.profile === null) return null;
-    const route = this.busRoute(entranceDoor()).reverse();
+    const route = busRoute(this.rng, entranceDoor()).reverse();
     const walk = pathLength(route) / pace;
     const since = (visitor.at - OUTSIDE.firstBus) % OUTSIDE.busEvery;
     if (since < walk || since > walk + 40) return null;
@@ -514,17 +450,6 @@ export class CarPark {
     return taxi;
   }
 
-  /** From a door to a place in the line at the bus stop. */
-  private busRoute(door: Point): Point[] {
-    return [
-      door,
-      { x: door.x, y: PATH_Y },
-      { x: BUS_PATH.x, y: PATH_Y },
-      { x: BUS_PATH.x, y: BUS_PATH.y },
-      { x: CAR_PARK.busShelter.x + 0.5 + this.rng() * 6, y: BUS_PATH.y - this.rng() * 0.8 },
-    ];
-  }
-
   /** People get out once they have parked or their taxi has stopped. Buses are in loadBus. */
   private setOffWalking(clock: number): void {
     this.inbound = this.inbound.filter((each) => {
@@ -547,7 +472,7 @@ export class CarPark {
   }
 
   private walkIn({ visitor, pace }: Inbound, way: readonly Point[], delay: number): void {
-    const walker = this.createWalker(visitor, way[0], { items: 0 });
+    const walker = this.newWalker(visitor, way[0], { items: 0 });
     walker.speed = pace;
     walker.steps = way.slice(1).map((to) => ({ to }));
     walker.inbound = { delay };
@@ -629,47 +554,12 @@ export class CarPark {
   }
 
   private createVehicle(kind: VehicleKind): Vehicle {
-    return {
-      id: this.nextId++,
-      kind,
-      colour: randomInt(this.rng, 0, 6),
-      x: 0,
-      y: 0,
-      heading: 0,
-      bay: null,
-      legs: [],
-      owner: null,
-      waited: 0,
-      pushing: 0,
-      stopped: false,
-      holding: false,
-      aboard: 0,
-      held: 0,
-      searching: null,
-      fuel: false,
-    };
+    return blankVehicle(this.nextId++, kind, randomInt(this.rng, 0, 6));
   }
 
-  private createWalker(
-    { id, profile }: Pick<Visitor, 'id' | 'profile'>,
-    from: Point,
-    load: Load,
-  ): Walker {
-    return {
-      id,
-      profile,
-      isThief: false,
-      isOfficer: false,
-      isMotorist: false,
-      position: { ...from },
-      load,
-      speed: this.paceOf(profile),
-      steps: [],
-      boards: null,
-      gettingIn: false,
-      waitsForBus: false,
-      inbound: null,
-    };
+  /** Somebody on foot, not yet anywhere. */
+  newWalker(visitor: Pick<Visitor, 'id' | 'profile'>, from: Point, load: Load): Walker {
+    return blankWalker(visitor, from, load, this.paceOf(visitor.profile));
   }
 
   private paceOf(profile: CustomerProfile | null, rng = this.rng): number {
