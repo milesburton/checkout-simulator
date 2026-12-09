@@ -1,0 +1,50 @@
+/** Opening hours, money, and whether customers come back. */
+
+/**
+ * The trading day. A run starts shortly before the doors open, with the first customers queuing
+ * outside, and ends once the last customer has left after closing. Illustrative figures.
+ */
+export const TRADING = {
+  /** Seconds before opening that a run starts. */
+  before: 600,
+  /**
+   * Arrivals in each hour of the day (0 is midnight), as a share of the busiest time. A typical
+   * weekday: quiet first thing, a lunchtime rush, and a bigger peak after work.
+   */
+  footfall: [
+    0.05, 0.03, 0.02, 0.02, 0.03, 0.1, 0.2, 0.35, 0.5, 0.55, 0.65, 0.8, 1, 0.9, 0.65, 0.7, 0.85, 1,
+    0.9, 0.6, 0.4, 0.25, 0.15, 0.08,
+  ],
+  /** Early birds who wait outside for the doors, as a share of the busiest rate. */
+  early: 0.15,
+  /** Seconds between each person let in when the doors open. */
+  letIn: 0.8,
+  /** Lunch shoppers are this many times as common over lunch, and this share as common otherwise. */
+  lunch: { from: 11.5, to: 14, rush: 2.5, otherwise: 0.5 },
+  /** Seconds before closing that customers are told the store is about to close. */
+  announce: 900,
+  /** If the last customers have still not gone this long after closing, the run ends anyway. */
+  overrun: 3 * 3600,
+} as const;
+
+/** Money assumptions, in pounds. Illustrative figures, not sourced from a retailer. */
+export const ECONOMICS = {
+  /** Share of the retail price left after paying for the goods. */
+  grossMargin: 0.25,
+  /** Hourly cost of each kind of work. Time that till staff spend filling shelves is shop-floor work. */
+  shopFloorPerHour: 13,
+  cashierPerHour: 14.5,
+  guardianPerHour: 15,
+  securityPerHour: 15.5,
+  warehousePerHour: 17,
+  /** Purchase, maintenance and software for one self-checkout, spread per trading hour. */
+  selfCheckoutPerHour: 1.5,
+  /** Share of a delivery order's value that the app keeps. */
+  deliveryCommission: 0.15,
+} as const;
+
+/** Values the custom lost when somebody will not come back. Illustrative. */
+export const RETURN_BUSINESS = {
+  /** How many more visits a year a typical customer would have made. */
+  visitsPerYear: 26,
+} as const;
