@@ -4,6 +4,7 @@ import {
   DISRUPTION,
   ECONOMICS,
   FORECAST,
+  FUEL,
   LANE_COUNT,
   MAX_GUARDIANS,
   MAX_SECURITY_GUARDS,
@@ -47,6 +48,7 @@ import type { Conditions } from './conditions';
 import { forecast } from './forecast';
 import type { Spell } from './forecast';
 import { Courier } from './Courier';
+import { Forecourt } from './Forecourt';
 import type { CourierWorld } from './Courier';
 import { Customer, profileOf } from './Customer';
 import type { CustomerWorld } from './Customer';
@@ -74,6 +76,7 @@ import {
   HelpReason,
   Mobility,
   PoliceState,
+  StoreEvent,
   ThiefKind,
   ThiefState,
   Weather,
@@ -220,6 +223,7 @@ function sanitise(config: SimConfig): SimConfig {
     season: config.season,
     event: config.event,
     purchaseLimit: config.purchaseLimit,
+    fuelLimit: config.fuelLimit,
     durationMinutes: Math.max(1, config.durationMinutes),
     seed: config.seed,
   };
@@ -251,6 +255,7 @@ export class Store
   police: PoliceVisit | null = null;
   couriers: Courier[] = [];
   carPark!: CarPark;
+  forecourt!: Forecourt;
   stockroom!: Stockroom;
   warehouseWorkers: WarehouseWorker[] = [];
   lorry: LorryVisit | null = null;
@@ -404,6 +409,10 @@ export class Store
     this.nextLorry = this.config.lorriesPerHour > 0 ? WAREHOUSE.firstLorry : Infinity;
     this.warnedAboutStock = false;
     this.carPark = new CarPark(seed, this.conditions);
+    this.forecourt = new Forecourt(seed, this.carPark, {
+      crisis: this.config.event === StoreEvent.PetrolCrisis,
+      limit: this.config.fuelLimit,
+    });
     this.planArrivals();
   }
 
@@ -694,7 +703,11 @@ export class Store
     const warehouseCost = this.warehouseWorkers.length * hours * ECONOMICS.warehousePerHour;
     const cashierCost =
       (manned.lanes * hours - cashierRestocking / 3600) * ECONOMICS.cashierPerHour;
-    const laborCost = cashierCost + shopFloorCost + guardianCost + securityCost + warehouseCost;
+    const forecourtCost = this.forecourt.wages;
+    const laborCost =
+      cashierCost + shopFloorCost + guardianCost + securityCost + warehouseCost + forecourtCost;
+    const fuel = this.forecourt.stats();
+    const fuelMargin = fuel.litres * FUEL.marginPerLitre;
     const equipmentCost = self.lanes * hours * ECONOMICS.selfCheckoutPerHour;
     const commission = totals.deliveryRevenue * ECONOMICS.deliveryCommission;
     const served = totals.departed - totals.abandoned;
@@ -718,7 +731,12 @@ export class Store
       totalCommission: commission,
       totalShrinkage: shrinkage,
       netProfit:
-        revenue * ECONOMICS.grossMargin - laborCost - equipmentCost - shrinkage - commission,
+        revenue * ECONOMICS.grossMargin -
+        laborCost -
+        equipmentCost -
+        shrinkage -
+        commission +
+        fuelMargin,
       interventions: this.guardians.reduce((sum, guardian) => sum + guardian.interventions, 0),
       shelfFill:
         this.map.shelves.reduce((sum, shelf) => sum + shelf.stock, 0) /
@@ -735,6 +753,7 @@ export class Store
         guardians: guardianCost,
         security: securityCost,
         warehouse: warehouseCost,
+        forecourt: forecourtCost,
       },
       traffic: {
         parked: this.carPark.parked,
@@ -787,6 +806,7 @@ export class Store
         leaving: totals.departed === 0 ? null : totals.moodOnLeaving / totals.departed,
         wontReturn: totals.wontReturn,
       },
+      fuel,
       access: {
         customers: totals.mobilityCustomers,
         gaveUp: totals.gaveUpSelf,
@@ -877,6 +897,7 @@ export class Store
     this.recordEscapes();
     this.recordDepartures();
     this.recordCouriers();
+    this.forecourt.update(STEP_SECONDS, this.clock);
     this.carPark.update(STEP_SECONDS, this.clock);
     if (this.finished) this.events.emit('finished', this.getStats());
   }

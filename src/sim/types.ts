@@ -208,6 +208,8 @@ export enum VehicleKind {
   Bus = 'Bus',
   Lorry = 'Lorry',
   Police = 'Police car',
+  /** Fuel for the petrol station. */
+  Tanker = 'Tanker',
 }
 
 export enum WarehouseState {
@@ -243,6 +245,8 @@ export enum Season {
 export enum StoreEvent {
   None = 'None',
   PanicBuying = 'Panic buying (Covid-19)',
+  /** Like September 2021: few tankers, and drivers queue for fuel they do not need. */
+  PetrolCrisis = 'Petrol crisis (2021)',
 }
 
 /** What a kind of weather, a season or an event changes. Anything left out stays as it is. */
@@ -333,6 +337,8 @@ export interface SimConfig {
   event: StoreEvent;
   /** Whether hoarded products are rationed. */
   purchaseLimit: boolean;
+  /** Whether each driver may only buy so much fuel. */
+  fuelLimit: boolean;
   /** Length of the run in simulated minutes. */
   durationMinutes: number;
   /** The same seed always produces the same arrivals and baskets. */
@@ -424,6 +430,8 @@ export interface WageStats {
   guardians: number;
   security: number;
   warehouse: number;
+  /** The cashier in the petrol station kiosk. */
+  forecourt: number;
 }
 
 export interface MoodStats {
@@ -442,6 +450,24 @@ export interface AccessStats {
   gaveUp: number;
   /** Needed staff to get through a self-checkout at all. */
   helped: number;
+}
+
+export interface FuelStats {
+  /** Drivers who have filled up, and the litres and money that brought in. */
+  served: number;
+  litres: number;
+  sales: number;
+  /** Fuel margin less the kiosk cashier's pay. Included in net profit. */
+  profit: number;
+  /** Cars queuing on the road and in the forecourt now, including any still out of sight. */
+  queue: number;
+  /** Drivers who gave up on the queue, or were sent away because the tanks were dry. */
+  turnedAway: number;
+  /** Share of the underground tanks that is full, 0 to 1. */
+  tankFill: number;
+  dry: boolean;
+  /** Whether a tanker is on its way or unloading. */
+  tankerDue: boolean;
 }
 
 export interface DeliveryStats {
@@ -510,6 +536,7 @@ export interface StoreStats {
   deliveries: DeliveryStats;
   tempers: TemperStats;
   access: AccessStats;
+  fuel: FuelStats;
   mood: MoodStats;
   lanes: Record<CheckoutKind, LaneStats>;
 }

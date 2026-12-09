@@ -26,7 +26,7 @@ export const MAP_WIDTH = 56;
 export const MAP_HEIGHT = 32;
 
 /** What the camera can look at: the store, the car park, the road and the lorry yard. */
-export const SITE = { left: -28, right: 78, top: 0, bottom: 84 } as const;
+export const SITE = { left: -72, right: 78, top: 0, bottom: 84 } as const;
 
 /** Checkout positions along the front of the store. */
 export const LANE_COUNT = 16;
@@ -47,6 +47,7 @@ export const DEFAULT_CONFIG: Readonly<SimConfig> = {
   season: Season.Normal,
   event: StoreEvent.None,
   purchaseLimit: false,
+  fuelLimit: false,
   durationMinutes: 60,
   seed: 20261208,
 };
@@ -399,6 +400,8 @@ export const OUTSIDE = {
   yieldGap: 1.6,
   /** Seconds before a driver stops waiting for whatever is in front. Longer than any bus stop. */
   patience: 50,
+  /** Seconds stuck behind the queue for fuel before pulling out to pass it. */
+  overtakeAfter: 12,
   loading: [15, 35],
   /** Share of the customers who do not drive that use a taxi, and that go home by bus. */
   taxi: 0.1,
@@ -579,6 +582,11 @@ function lunchItem(id: string, name: string, elsewhere: Category, price: number)
 export const EVENTS: Readonly<Record<StoreEvent, Effects>> = {
   [StoreEvent.None]: {},
   // Offices are empty, so few come for lunch. Everybody else stocks up.
+  // People save what fuel they have and walk or take the bus instead.
+  [StoreEvent.PetrolCrisis]: {
+    driving: 0.8,
+    tolerance: 0.85,
+  },
   [StoreEvent.PanicBuying]: {
     arrivals: 1.3,
     basketSize: 1.2,
@@ -592,6 +600,55 @@ export const EVENTS: Readonly<Record<StoreEvent, Effects>> = {
     demand: { [Category.Grocery]: 2, [Category.Household]: 1.5, [Category.Frozen]: 1.3 },
   },
 };
+
+/**
+ * The petrol station on the road in front of the car park. Prices, margins and rates are illustrative,
+ * loosely based on a UK supermarket forecourt in 2021.
+ */
+export const FUEL = {
+  pricePerLitre: 1.36,
+  /** Supermarkets make very little on fuel. */
+  marginPerLitre: 0.05,
+  /** Underground tanks, and how full they are when the store opens. */
+  tankLitres: 45_000,
+  openingFill: 0.6,
+  /** Ordinary drivers stopping for fuel, per hour. */
+  driversPerHour: 40,
+  litres: [20, 55],
+  /** Litres a nozzle delivers each second. */
+  flow: 0.65,
+  /** Share who pay at the pump; the rest walk to the kiosk. */
+  payAtPump: 0.35,
+  payAtPumpSeconds: [12, 20],
+  kioskSeconds: [18, 40],
+  /** Seconds to get out of the car and back in. */
+  doorSeconds: 6,
+  /** Drivers waiting on the road give up after this long, in seconds. */
+  patience: [240, 900],
+  /** A tanker is ordered below this share, and takes this long to come. */
+  reorderBelow: 0.3,
+  tankerDelay: [600, 1200],
+  /** Litres a tanker brings, and how fast it unloads them. */
+  tankerLitres: 36_000,
+  unloadPerSecond: 30,
+  /** Most a driver may spend when there is a limit. */
+  limitPounds: 30,
+} as const;
+
+/** What changes during a petrol crisis: more drivers, who join the queue because it is there. */
+export const FUEL_CRISIS = {
+  /** Ordinary demand is multiplied by this, and grows by `perQueued` for every car already waiting. */
+  demand: 4.5,
+  perQueued: 0.03,
+  most: 2,
+  /** Drivers who do not need fuel only top up. */
+  litres: [12, 45],
+  /** Drivers wait longer, because they think there will be none tomorrow. */
+  patience: [600, 1800],
+  /** Tanks start lower, and tankers take far longer to come. */
+  openingFill: 0.08,
+  tankerDelay: [1800, 4800],
+} as const;
 
 /** Hoarding. The emptier the shelves look, the more people join in, which empties them faster. */
 export const PANIC = {

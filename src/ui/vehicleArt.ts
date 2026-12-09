@@ -47,6 +47,7 @@ export function drawVehicle(
   ctx.translate(origin.x, origin.y);
   if (kind === VehicleKind.Bus) paintBus(ctx, heading, aboard, id);
   else if (kind === VehicleKind.Lorry) paintLorry(ctx, heading);
+  else if (kind === VehicleKind.Tanker) paintTanker(ctx, heading);
   else paintTwoWheeler(ctx, heading, kind === VehicleKind.Moped);
   ctx.restore();
 }
@@ -345,6 +346,62 @@ function paintLorry(ctx: Ctx, heading: number): void {
   } else {
     drawCab();
     drawTrailer();
+  }
+  body.onSide(20, (forward) => {
+    for (const along of [1.2, 7.1, 8.4]) wheel(ctx, forward(along), 10, 10);
+  });
+}
+
+/** A fuel tanker: a cab pulling a long silver tank, with hazard plates. */
+function paintTanker(ctx: Ctx, heading: number): void {
+  const body = new Body(ctx, heading, VEHICLE_LENGTH[VehicleKind.Tanker], 2.4);
+  const { length, width } = body;
+  const front = length / 2;
+  const towardsViewer = Math.cos(heading) + Math.sin(heading) > 0;
+  body.shadow();
+  const drawTank = (): void => {
+    // Rounded by stacking: a wide middle band between narrower top and bottom.
+    body.box(-front + 0.2, front - 2.6, width - 0.5, 12, 6, '#a9b3b9');
+    body.box(-front + 0.1, front - 2.5, width - 0.1, 18, 22, '#d5dbde');
+    body.box(-front + 0.2, front - 2.6, width - 0.5, 40, 6, '#eef1f2');
+    body.box(-front + 1, -front + 2.2, 0.6, 46, 2, '#6c767c');
+    body.box(-1, 0.2, 0.6, 46, 2, '#6c767c');
+    body.onSide(40, (forward) => {
+      const a = Math.min(forward(length - 0.4), forward(2.8));
+      const span = (length - 3.2) * S;
+      rect(ctx, a, 6, span, 5, '#c8102e');
+      ctx.fillStyle = '#1d2a33';
+      ctx.font = `800 15px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('PETROLEUM', a + span / 2, 20);
+    });
+    body.onEnd(-1, -front + 0.1, 36, () => {
+      rect(ctx, (width * S) / 2 - 14, 4, 28, 18, '#f28c1c', 2);
+      ctx.fillStyle = '#1d1d1d';
+      ctx.font = `700 9px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('1203', (width * S) / 2, 16);
+    });
+  };
+  const drawCab = (): void => {
+    body.box(front - 2.1, front, width - 0.1, 8, 44, '#1f3f6e');
+    body.onSide(52, (forward) => {
+      const a = Math.min(forward(0.3), forward(1.5));
+      rect(ctx, a, 5, 1.2 * S, 15, '#22303a', 2);
+    });
+    body.onEnd(1, front, 52, () => {
+      rect(ctx, 5, 5, width * S - 10, 16, '#2f414c', 2);
+      for (const x of [5, width * S - 17]) rect(ctx, x, 35, 12, 5, '#f8f4da', 1.5);
+    });
+  };
+  body.box(-front, front - 0.2, width - 0.5, 6, 6, '#25292c');
+  if (towardsViewer) {
+    drawTank();
+    drawCab();
+  } else {
+    drawCab();
+    drawTank();
   }
   body.onSide(20, (forward) => {
     for (const along of [1.2, 7.1, 8.4]) wheel(ctx, forward(along), 10, 10);
