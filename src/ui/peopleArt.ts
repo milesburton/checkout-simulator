@@ -1,6 +1,7 @@
 import type { Thought } from '../sim/thoughts';
-import { HelpReason } from '../sim/types';
+import { HelpReason, Mobility } from '../sim/types';
 import type { Point } from '../sim/types';
+import { SEATED, drawRide } from './mobilityArt';
 import { project } from '../utils';
 import { shade, turnedBox } from './iso';
 import { FONT, at, circle, ellipse, line, noise, pick, rect } from './paint';
@@ -28,6 +29,8 @@ export enum Carrying {
   FrozenPallet,
   /** A mop, with a bucket alongside. */
   Mop,
+  /** Somebody else's wheelchair: the hands are on its handles, which belong to the chair. */
+  Handles,
 }
 
 /** What somebody's hands are doing while they stand or sit in one place. */
@@ -76,6 +79,8 @@ export interface Look {
   /** Colour of an insulated delivery bag on their back. */
   backpack?: string;
   umbrella?: string;
+  /** In a wheelchair, on a scooter or pushing a pushchair. */
+  mobility?: Mobility;
   /** Busy with their hands while standing still. */
   working?: boolean;
   action?: Action;
@@ -91,6 +96,7 @@ const PUSHED: ReadonlySet<Carrying> = new Set([
   Carrying.EmptyPallets,
   Carrying.FrozenPallet,
   Carrying.Mop,
+  Carrying.Handles,
 ]);
 
 /**
@@ -104,12 +110,15 @@ export function drawPerson(ctx: Ctx, pose: Pose, look: Look): void {
     x: pose.x + cos * forward - sin * side,
     y: pose.y + sin * forward + cos * side,
   });
+  const mobility = look.mobility ?? Mobility.OnFoot;
+  const rides = SEATED.has(mobility);
+  const seated = look.seated === true || rides;
   /** Sitting lowers everything above the knees. */
-  const drop = look.seated ? 6 : 0;
+  const drop = seated ? 6 : 0;
   const still = !pose.walking;
   // Out of step with each other, so that a queue does not move as one.
   const beat = (look.time ?? 0) + noise(look.id, 21) * 40;
-  const lean = still && !look.seated ? Math.sin(beat * 1.1) * 0.025 : 0;
+  const lean = still && !seated ? Math.sin(beat * 1.1) * 0.025 : 0;
   const breath = still ? Math.sin(beat * 2.2) * 0.35 : Math.abs(Math.sin(pose.stride)) * 1.1;
   const joint = (forward: number, side: number, z: number): Point => {
     const upper = z > 10;
@@ -120,7 +129,9 @@ export function drawPerson(ctx: Ctx, pose: Pose, look: Look): void {
   const skin = pick(SKIN, noise(id, 1));
   const trousers = pick(TROUSERS, noise(id, 2));
   const swing = pose.walking ? Math.sin(pose.stride) : 0;
-  const pushing = PUSHED.has(look.carrying);
+  const legSwing = rides ? 0 : swing;
+  const pushing =
+    mobility === Mobility.Pushchair || mobility === Mobility.Scooter || PUSHED.has(look.carrying);
   /** How far they face the viewer, from -1 (back turned) to 1. */
   const towards = (cos + sin) / Math.SQRT2;
   /** Which side of the body is further from the viewer. */
@@ -132,21 +143,38 @@ export function drawPerson(ctx: Ctx, pose: Pose, look: Look): void {
     if (look.carrying === Carrying.Cage) drawCage(ctx, floor, pose.heading, look);
     else if (look.carrying === Carrying.Trolley) drawTrolley(ctx, floor, pose.heading, look);
     else if (look.carrying === Carrying.Mop) drawMop(ctx, floor, pose);
+    else if (look.carrying === Carrying.Handles) return;
     else if (pushing) drawPumpTruck(ctx, floor, pose.heading, look);
     else if (look.carrying !== Carrying.Nothing) drawHandheld(ctx, floor, pose.heading, look);
   };
+  const ride = {
+    ctx,
+    floor,
+    heading: pose.heading,
+    id,
+    items: look.items,
+    groceries: GROCERIES,
+    farSide,
+    facingViewer: towards > 0,
+  };
   const carriedInFront = pushing ? towards > 0 : farSide === -1;
-  if (!carriedInFront) drawCarried();
+  if (mobility === Mobility.Pushchair) {
+    if (!carriedInFront) drawRide(mobility, ride, false);
+  } else if (mobility !== Mobility.OnFoot) {
+    drawRide(mobility, ride, false);
+  } else if (!carriedInFront) {
+    drawCarried();
+  }
 
   ctx.lineCap = 'round';
   for (const side of [farSide, -farSide]) {
     const hip = joint(0, side * 0.08, 17);
-    const reach = swing * side * 0.2 + (look.seated ? 0.28 : 0);
+    const reach = legSwing * side * 0.2 + (seated ? 0.28 : 0);
     const foot = joint(reach, side * 0.09, 2);
     const toe = joint(reach + 0.1, side * 0.09, 1.4);
     line(ctx, [foot.x, foot.y, toe.x, toe.y], '#e4e1da', 3.2);
     const leg = side === farSide ? shade(trousers, 0.75) : trousers;
-    const knee = look.seated ? joint(0.28, side * 0.09, 10) : hip;
+    const knee = seated ? joint(0.28, side * 0.09, 10) : hip;
     line(ctx, [hip.x, hip.y, knee.x, knee.y, foot.x, foot.y], leg, 4.6);
   }
 
@@ -158,6 +186,15 @@ export function drawPerson(ctx: Ctx, pose: Pose, look: Look): void {
     if (pushing) {
       hand = joint(0.3, side * 0.14, 20);
       elbow = joint(0.12, side * 0.21, 22);
+    }
+    if (mobility === Mobility.Scooter) {
+      hand = joint(0.42, side * 0.15, 21.5);
+      elbow = joint(0.2, side * 0.22, 21);
+    }
+    if (mobility === Mobility.Wheelchair && pose.walking) {
+      // Hands on the rims, pushing round.
+      hand = joint(-0.02 + Math.sin(pose.stride) * 0.12, side * 0.3, 19);
+      elbow = joint(-0.12, side * 0.28, 22);
     }
     // One hand stays on the trolley, or holds the basket.
     if (busy && (side === -1 || look.carrying === Carrying.Nothing)) {
@@ -186,7 +223,43 @@ export function drawPerson(ctx: Ctx, pose: Pose, look: Look): void {
   if (towards <= 0) drawBackpack();
   if (look.umbrella) drawUmbrella(ctx, joint(0.05, 0, 50), look.umbrella);
 
-  if (carriedInFront) drawCarried();
+  if (mobility === Mobility.Pushchair) {
+    if (carriedInFront) drawRide(mobility, ride, true);
+  } else if (mobility !== Mobility.OnFoot) {
+    drawRide(mobility, ride, true);
+  } else if (carriedInFront) {
+    drawCarried();
+  }
+}
+
+const CARER_TOPS = ['#5b6770', '#7a4f6d', '#3f6f8f', '#8a7a52', '#4f6b4f'];
+
+/** A shopper, with whoever is pushing them if they are pushed in a wheelchair. */
+export function drawShopper(ctx: Ctx, pose: Pose, look: Look): void {
+  if (look.mobility !== Mobility.PushedWheelchair) {
+    drawPerson(ctx, pose, look);
+    return;
+  }
+  const behind = 0.62;
+  const carer: Pose = {
+    ...pose,
+    x: pose.x - Math.cos(pose.heading) * behind,
+    y: pose.y - Math.sin(pose.heading) * behind,
+  };
+  const carerLook: Look = {
+    id: look.id + 50_000,
+    top: pick(CARER_TOPS, noise(look.id, 35)),
+    carrying: Carrying.Handles,
+    items: 0,
+    time: look.time,
+    umbrella: look.umbrella,
+  };
+  const chair = { ...look, umbrella: undefined };
+  // Whichever of the two is further from the viewer goes first.
+  const carerFirst = Math.cos(pose.heading) + Math.sin(pose.heading) > 0;
+  if (carerFirst) drawPerson(ctx, carer, carerLook);
+  drawPerson(ctx, pose, chair);
+  if (!carerFirst) drawPerson(ctx, carer, carerLook);
 }
 
 interface Hand {
@@ -504,6 +577,25 @@ function drawHandheld(ctx: Ctx, floor: Floor, heading: number, look: Look): void
   line(ctx, [grip.x - 4, grip.y + 6, grip.x, grip.y, grip.x + 4, grip.y + 6], '#20262a', 1.1);
 }
 
+const MOODS = ['#d64534', '#e8873a', '#e8c23a', '#8fbf45', '#3fa34d'];
+
+/** A small face over somebody's head: red and frowning to green and smiling, for 0 to 100. */
+export function drawMoodFace(ctx: Ctx, { x, y }: Point, mood: number): void {
+  const colour = MOODS[Math.min(MOODS.length - 1, Math.floor((mood / 100) * MOODS.length))];
+  circle(ctx, x, y, 3.6, 'rgba(20, 20, 20, 0.55)');
+  circle(ctx, x, y, 3, colour);
+  circle(ctx, x - 1.1, y - 0.7, 0.45, '#1d1712');
+  circle(ctx, x + 1.1, y - 0.7, 0.45, '#1d1712');
+  // Corners of the mouth go up when happy and down when not.
+  const bend = ((mood - 50) / 50) * 1.2;
+  ctx.strokeStyle = '#1d1712';
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  ctx.moveTo(x - 1.4, y + 1.2 - bend * 0.5);
+  ctx.quadraticCurveTo(x, y + 1.2 + bend, x + 1.4, y + 1.2 - bend * 0.5);
+  ctx.stroke();
+}
+
 // --- Thought bubbles -----------------------------------------------------------------------
 
 /** Zoom from which the words are big enough to read inside the bubble. */
@@ -645,6 +737,17 @@ function drawThoughtIcon(ctx: Ctx, reason: ThoughtIcon, x: number, y: number): v
         ctx.fill();
         rect(ctx, -1.3, -6.5, 2.6, 8, '#f5c93b');
         rect(ctx, -1.3, 3.2, 2.6, 2.6, '#f5c93b');
+        break;
+      case HelpReason.Reach:
+        // The wheelchair sign.
+        rect(ctx, -9.5, -9.5, 19, 19, '#1f5fae', 3);
+        circle(ctx, -0.5, -6, 1.9, '#ffffff');
+        line(ctx, [-0.5, -3.5, -0.5, 2, 4.5, 2, 6, 6.5], '#ffffff', 1.8);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(-1.5, 3, 5, Math.PI * 0.55, Math.PI * 1.85);
+        ctx.stroke();
         break;
       case HelpReason.ForgottenScan:
         // Barcode with the scanner's red line.

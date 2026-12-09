@@ -73,6 +73,8 @@ describe('state machine', () => {
       events,
       reportRow: () => {},
       upsetCashier: () => {},
+      tillStaging: () => null,
+      reportGaveUp: () => {},
     });
   }
 

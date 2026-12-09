@@ -9,6 +9,7 @@ import {
   MAX_SECURITY_GUARDS,
   MAX_ZOOM,
   MIN_ZOOM,
+  MOBILITY,
   OUTSIDE,
   ALARM,
   PACE,
@@ -60,7 +61,7 @@ import type { SecurityWorld } from './SecurityGuard';
 import { PoliceVisit, suspectMatter, thiefMatter } from './Police';
 import type { PoliceMatter, PoliceWorld } from './Police';
 import { Thief } from './Thief';
-import { grievance } from './thoughts';
+import { MOBILITY_NAMES, grievance } from './thoughts';
 import type { ThiefWorld } from './Thief';
 import {
   CashierState,
@@ -71,6 +72,7 @@ import {
   CustomerState,
   GuardianState,
   HelpReason,
+  Mobility,
   PoliceState,
   ThiefKind,
   ThiefState,
@@ -119,6 +121,11 @@ interface Totals {
   deliveryRevenue: number;
   rows: number;
   stormedOut: number;
+  mobilityCustomers: number;
+  moodOnLeaving: number;
+  wontReturn: number;
+  gaveUpSelf: number;
+  reachHelp: number;
   staffUpset: number;
   lorries: number;
   spills: number;
@@ -162,6 +169,11 @@ function emptyTotals(): Totals {
     deliveryRevenue: 0,
     rows: 0,
     stormedOut: 0,
+    mobilityCustomers: 0,
+    moodOnLeaving: 0,
+    wontReturn: 0,
+    gaveUpSelf: 0,
+    reachHelp: 0,
     staffUpset: 0,
     lorries: 0,
     spills: 0,
@@ -286,6 +298,11 @@ export class Store
     this.events.on('error', ({ lane, reason }) => {
       const { help, current } = this.checkouts[lane];
       if (help) this.helpRequests.push(help);
+      if (reason === HelpReason.Reach) {
+        this.totals.reachHelp++;
+        const who = current ? MOBILITY_NAMES[current.mobility] : 'Somebody';
+        this.notice(`${who} cannot reach self-checkout ${lane + 1}: waiting for staff`);
+      }
       if (reason !== HelpReason.Suspicion) return;
       this.totals.suspects++;
       if (!current?.wasGuilty) this.totals.wronglySuspected++;
@@ -413,6 +430,7 @@ export class Store
     });
     this.setOffIn.delete(id);
     this.customers.push(customer);
+    if (customer.mobility !== Mobility.OnFoot) this.totals.mobilityCustomers++;
     this.events.emit('customerEntered', { id: customer.id, profile: customer.profile });
     return customer;
   }
@@ -422,17 +440,42 @@ export class Store
     const items = customer.basket.length;
     const open = this.checkouts.filter((checkout) => checkout.accepting);
     const manned = open.filter((checkout) => checkout.kind === CheckoutKind.Manned);
-    const options = items > SELF_CHECKOUT_ITEM_LIMIT && manned.length > 0 ? manned : open;
-    const score = (checkout: Checkout): number => {
-      const { x, y } = checkout.line.slot(checkout.queue.length);
-      const walk = Math.hypot(x - customer.position.x, y - customer.position.y) / customer.speed;
-      const reluctance =
-        checkout.kind === CheckoutKind.Self
-          ? PROFILES[customer.profile].selfCheckoutReluctance + this.conditions.reluctance
-          : 0;
-      return checkout.line.estimateWait() + checkout.estimateService(items) + walk + reluctance;
-    };
-    return options.reduce((best, option) => (score(option) < score(best) ? option : best));
+    const tillsOnly = items > SELF_CHECKOUT_ITEM_LIMIT || customer.tillsOnly;
+    const options = tillsOnly && manned.length > 0 ? manned : open;
+    return options.reduce((best, option) =>
+      this.laneCost(customer, option) < this.laneCost(customer, best) ? option : best,
+    );
+  }
+
+  tillStaging(customer: Customer): Point | null {
+    const tills = this.checkouts.filter(
+      (checkout) => checkout.accepting && checkout.kind === CheckoutKind.Manned,
+    );
+    if (tills.length === 0) return null;
+    const best = tills.reduce((a, b) =>
+      this.laneCost(customer, b) < this.laneCost(customer, a) ? b : a,
+    );
+    return best.line.slot(best.queue.length);
+  }
+
+  reportGaveUp(customer: Customer, checkout: Checkout): void {
+    this.totals.gaveUpSelf++;
+    const who = MOBILITY_NAMES[customer.mobility];
+    this.notice(`${who} gave up on self-checkout ${checkout.lane + 1} and went to a till`);
+  }
+
+  /** Perceived cost of a lane in seconds: waiting, service, walking and reluctance. */
+  private laneCost(customer: Customer, checkout: Checkout): number {
+    const items = customer.basket.length;
+    const { x, y } = checkout.line.slot(checkout.queue.length);
+    const walk = Math.hypot(x - customer.position.x, y - customer.position.y) / customer.speed;
+    const reluctance =
+      checkout.kind === CheckoutKind.Self
+        ? PROFILES[customer.profile].selfCheckoutReluctance +
+          MOBILITY[customer.mobility].reluctance +
+          this.conditions.reluctance
+        : 0;
+    return checkout.line.estimateWait() + checkout.estimateService(items) + walk + reluctance;
   }
 
   claimCourier(): Courier | null {
@@ -734,6 +777,20 @@ export class Store
         rows: totals.rows,
         stormedOut: totals.stormedOut,
         staffUpset: totals.staffUpset,
+      },
+      mood: {
+        inStore:
+          this.customers.length === 0
+            ? null
+            : this.customers.reduce((sum, customer) => sum + customer.mood, 0) /
+              this.customers.length,
+        leaving: totals.departed === 0 ? null : totals.moodOnLeaving / totals.departed,
+        wontReturn: totals.wontReturn,
+      },
+      access: {
+        customers: totals.mobilityCustomers,
+        gaveUp: totals.gaveUpSelf,
+        helped: totals.reachHelp,
       },
       lanes: { [CheckoutKind.Self]: self, [CheckoutKind.Manned]: manned },
     };
@@ -1239,6 +1296,8 @@ export class Store
       this.totals.queueSeconds += metrics.queueSeconds;
       this.totals.revenue += metrics.grossRevenue;
       this.totals.shrinkage += metrics.shrinkageCost;
+      this.totals.moodOnLeaving += metrics.mood;
+      if (metrics.wontReturn) this.totals.wontReturn++;
       if (metrics.servedBy) {
         this.totals.lanes[metrics.servedBy].served++;
         this.totals.lanes[metrics.servedBy].queueSeconds += metrics.queueSeconds;

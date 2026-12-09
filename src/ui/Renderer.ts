@@ -4,6 +4,7 @@ import type { Vehicle, Walker } from '../sim/CarPark';
 import type { Cashier } from '../sim/Cashier';
 import type { Checkout } from '../sim/Checkout';
 import type { Courier } from '../sim/Courier';
+import { mobilityOf } from '../sim/Customer';
 import type { Customer } from '../sim/Customer';
 import type { Guardian } from '../sim/Guardian';
 import type { SecurityGuard } from '../sim/SecurityGuard';
@@ -23,6 +24,7 @@ import {
   GuardianJob,
   GuardianState,
   HelpReason,
+  Mobility,
   PoliceState,
   PalletLoad,
   Season,
@@ -49,6 +51,8 @@ import {
   GROCERIES,
   PERSON_HEIGHT,
   drawPerson,
+  drawMoodFace,
+  drawShopper,
   drawThought,
   drawWetFloor,
   drawWetFloorSign,
@@ -216,7 +220,7 @@ function officerLook(id: number): Look {
   };
 }
 
-function walkerLook({ id, profile, isThief, isOfficer, load }: Walker): Look {
+function walkerLook({ id, profile, isThief, isOfficer, load }: Walker, seed: number): Look {
   if (isOfficer) return officerLook(id - 900_001);
   let carrying = load.bag ? Carrying.Bag : Carrying.Nothing;
   if (load.trolley) carrying = Carrying.Trolley;
@@ -225,7 +229,10 @@ function walkerLook({ id, profile, isThief, isOfficer, load }: Walker): Look {
     return { id: id + 300, top, carrying, items: load.items * 2, headwear: '#1c1c1f' };
   }
   if (profile === null) return courierLook(id, load.bag ?? false);
-  return { id, top: PROFILE_COLOURS[profile], carrying, items: load.items };
+  const mobility = mobilityOf(seed, id);
+  // Shopping goes on a lap, in a scooter's basket or under the pushchair instead.
+  if (mobility !== Mobility.OnFoot) carrying = Carrying.Nothing;
+  return { id, top: PROFILE_COLOURS[profile], carrying, items: load.items, mobility };
 }
 
 /** Draws the store in an isometric view. Anything that can overlap is drawn from far to near. */
@@ -438,21 +445,28 @@ export class Renderer {
     let carrying = paid ? Carrying.Bag : Carrying.Basket;
     if (customer.abandoned) carrying = Carrying.Nothing;
     if (customer.profile === CustomerProfile.Bulk) carrying = Carrying.Trolley;
+    if (customer.mobility !== Mobility.OnFoot) carrying = Carrying.Nothing;
     let items = customer.itemsPicked - customer.itemsScanned;
     if (paid) items = customer.basket.length;
     if (customer.abandoned) items = 0;
     const top = PROFILE_COLOURS[customer.profile];
     return {
       depth: spot.x + spot.y,
-      draw: () =>
-        drawPerson(this.ctx, pose, {
+      draw: () => {
+        drawShopper(this.ctx, pose, {
           id: customer.id,
           top,
           carrying,
           items,
+          mobility: customer.mobility,
           action: customerAction(customer),
           time: this.time,
-        }),
+        });
+        const seated =
+          customer.mobility !== Mobility.OnFoot && customer.mobility !== Mobility.Pushchair;
+        const face = project(pose.x, pose.y, PERSON_HEIGHT + (seated ? 2 : 8));
+        drawMoodFace(this.ctx, face, customer.mood);
+      },
     };
   }
 
@@ -604,7 +618,7 @@ export class Renderer {
     }
     for (const walker of carPark.walkers) {
       const pose = this.updatePose(walker, walker.position, null);
-      const look = walkerLook(walker);
+      const look = walkerLook(walker, config.seed);
       look.time = this.time;
       // Waiting for a bus or a lift, or loading the boot.
       look.action = walker.steps.length > 0 ? Action.Reaching : Action.Phone;
@@ -624,7 +638,7 @@ export class Renderer {
       const { x, y } = walker.position;
       const isBeside = bus && y < bus.y && Math.abs(x - bus.x) < VEHICLE_LENGTH[bus.kind] / 2 + 0.5;
       const depth = isBeside ? Math.min(x + y, bus.x + bus.y - 0.01) : x + y;
-      add(walker.position, 60, () => drawPerson(ctx, pose, look), behindGlass, depth);
+      add(walker.position, 60, () => drawShopper(ctx, pose, look), behindGlass, depth);
     }
     return parts.sort((a, b) => a.depth - b.depth);
   }

@@ -4,6 +4,8 @@ import {
   CATALOG,
   ECONOMICS,
   ERRORS,
+  MOBILITY,
+  MOOD,
   PACE,
   PANIC,
   PROFILES,
@@ -30,6 +32,7 @@ import {
   CheckoutKind,
   CustomerProfile,
   CustomerState,
+  Mobility,
   ScanOutcome,
   Season,
   Weather,
@@ -68,6 +71,16 @@ export interface CustomerOptions {
   scarcity?: number;
   /** Seconds they were stuck in traffic or looking for a space. */
   delay?: number;
+  /** Leave out to pick at random using the mobility weights. */
+  mobility?: Mobility;
+}
+
+/** What happens when somebody cannot manage a self-checkout. */
+export enum Struggle {
+  /** They wait for a member of staff. */
+  Help = 'help',
+  /** They give up and go to a till. */
+  Till = 'till',
 }
 
 const ORDINARY = conditionsFor({ weather: Weather.Fine, season: Season.Normal });
@@ -104,6 +117,23 @@ function fillBasket(rng: Rng, profile: CustomerProfile, conditions: Conditions):
   return basket;
 }
 
+/** Separate from everything else about a customer, so adding it changed nobody's shopping. */
+function mobilityRng(seed: number, id: number): Rng {
+  return customerRng(seed ^ 0x51ed270b, id);
+}
+
+function pickMobility(rng: Rng): Mobility {
+  return weightedChoice(
+    rng,
+    Object.values(Mobility).map((mobility) => [mobility, MOBILITY[mobility].weight] as const),
+  );
+}
+
+/** How the customer with this id gets about, known before they arrive. */
+export function mobilityOf(seed: number, id: number): Mobility {
+  return pickMobility(mobilityRng(seed, id));
+}
+
 /** What kind of customer will arrive with this id, known before they do. */
 export function profileOf(seed: number, id: number, conditions: Conditions): CustomerProfile {
   return pickProfile(customerRng(seed, id), conditions);
@@ -112,6 +142,7 @@ export function profileOf(seed: number, id: number, conditions: Conditions): Cus
 export class Customer {
   readonly id: number;
   readonly profile: CustomerProfile;
+  readonly mobility: Mobility;
   /** What they mean to buy. Anything that turns out to be sold out is dropped. */
   readonly basket: CatalogItem[];
   readonly patience: number;
@@ -135,6 +166,15 @@ export class Customer {
   /** Whether they were stopped as a suspected thief, and if so whether they had missed an item. */
   suspected = false;
   wasGuilty = false;
+
+  /** Set once a self-checkout has beaten them: from then on they only use tills. */
+  tillsOnly = false;
+  /** Whether they have already found out if they can manage a self-checkout. */
+  private triedSelf = false;
+  private readonly accessRng: Rng;
+  /** Their mood on arrival, and what has cheered them up since. */
+  private readonly moodAtStart: number;
+  private cheer = 0;
 
   /** Builds up while they are kept waiting. */
   irritation = 0;
@@ -170,6 +210,7 @@ export class Customer {
     conditions = ORDINARY,
     scarcity = 0,
     delay = 0,
+    mobility,
   }: CustomerOptions) {
     this.conditions = conditions;
     this.id = id;
@@ -177,13 +218,19 @@ export class Customer {
     this.rng = customerRng(seed, id);
     this.temperRng = customerRng(~seed, id);
     this.nervesRng = customerRng(seed ^ 0x3c6ef372, id);
+    this.accessRng = mobilityRng(seed, id);
+    this.mobility = mobility ?? pickMobility(this.accessRng);
+    this.moodAtStart = randomRange(customerRng(seed ^ 0x2545f491, id), ...MOOD.start);
     this.irritation = delay * ANGER.perSecondInTraffic;
     this.limit = randomRange(this.temperRng, ...ANGER.limit) * conditions.tolerance;
     this.profile = profile ?? pickProfile(this.rng, conditions);
     this.basket = fillBasket(this.rng, this.profile, conditions);
     if (conditions.panic) this.joinPanic(scarcity);
     if (conditions.rationed) this.ration();
-    this.usualSpeed = randomRange(this.rng, ...PROFILES[this.profile].speed) * conditions.hurry;
+    this.usualSpeed =
+      randomRange(this.rng, ...PROFILES[this.profile].speed) *
+      conditions.hurry *
+      MOBILITY[this.mobility].pace;
     this.patience = randomRange(this.rng, ...PROFILES[this.profile].patience);
     this.stops = this.planStops(map);
     this.headToNextStop(map);
@@ -194,6 +241,19 @@ export class Customer {
     const load = this.profile === CustomerProfile.Bulk ? this.itemsPicked / PACE.trolleyItems : 0;
     const fedUp = Math.min(1, this.irritation / this.limit);
     return this.usualSpeed * (1 - PACE.fullTrolley * Math.min(1, load)) * (1 + PACE.fedUp * fedUp);
+  }
+
+  /** How they feel now, from 0 (furious) to 100. */
+  get mood(): number {
+    if (this.angry) return 0;
+    const strain = (100 * this.irritation) / this.limit;
+    return clamp(this.moodAtStart + this.cheer - strain, 0, 100);
+  }
+
+  /** Whether, if they left now, they would shop somewhere else next time. */
+  get wontReturn(): boolean {
+    const accused = this.suspected && !this.wasGuilty;
+    return this.angry || accused || this.mood < MOOD.wontReturnBelow;
   }
 
   get shrinkage(): boolean {
@@ -265,11 +325,38 @@ export class Customer {
     }
   }
 
+  /** How much longer than usual each item takes them at this kind of checkout. */
+  scanPace(kind: CheckoutKind): number {
+    return kind === CheckoutKind.Self ? MOBILITY[this.mobility].selfScan : 1;
+  }
+
+  /**
+   * Called when they first try a self-checkout. Returns null if they can manage it. Otherwise they
+   * either wait for staff or, if `canSwitch` (a till is open), may give up and go to one instead.
+   */
+  trySelfCheckout(canSwitch: boolean): Struggle | null {
+    if (this.triedSelf) return null;
+    this.triedSelf = true;
+    const { struggles, givesUp } = MOBILITY[this.mobility];
+    if (this.accessRng() >= struggles) return null;
+    this.irritation += ANGER.shutOut;
+    return canSwitch && this.accessRng() < givesUp ? Struggle.Till : Struggle.Help;
+  }
+
+  /** Walks away from a self-checkout they could not use, to queue at a till. */
+  goToTill(map: TileMap, staging: Point): void {
+    this.tillsOnly = true;
+    this.checkout = null;
+    this.state = CustomerState.WalkingToCheckout;
+    this.path = map.findPath(this.position, staging) ?? [];
+  }
+
   /** Called by the checkout when this customer reaches the front and the lane is free. */
   beginService(checkout: Checkout): void {
     // With a shared queue, only now is it known which machine they get.
     this.checkout = checkout;
     this.state = CustomerState.Scanning;
+    if (this.queueSeconds < MOOD.quickWithin && !this.tillsOnly) this.cheer += MOOD.quickService;
     this.path = [...checkout.spot.approach];
   }
 
@@ -289,6 +376,7 @@ export class Customer {
 
   /** A member of staff pointed them to what they were looking for. */
   shownTheWay(): void {
+    this.cheer += MOOD.shownTheWay;
     if (this.state === CustomerState.Browsing) this.dwellLeft = Math.min(this.dwellLeft, 5);
   }
 
@@ -392,6 +480,8 @@ export class Customer {
       timeInStore: (this.leftAt ?? clock) - this.enteredAt,
       servedBy: this.abandoned ? null : (this.checkout?.kind ?? null),
       abandoned: this.abandoned,
+      mood: this.mood,
+      wontReturn: this.wontReturn,
     };
   }
 

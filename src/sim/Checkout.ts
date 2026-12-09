@@ -2,6 +2,7 @@ import { ECONOMICS, TIMING } from '../data';
 import type { TileMap } from '../tileMap';
 import { randomRange } from '../utils';
 import type { EventEmitter } from '../utils';
+import { Struggle } from './Customer';
 import type { Customer } from './Customer';
 import { CheckoutKind, CheckoutPhase, CustomerState, HelpReason, ScanOutcome } from './types';
 import type { ReceiptGate } from './ReceiptGate';
@@ -17,6 +18,10 @@ export interface CheckoutWorld {
   readonly events: EventEmitter<SimEvents>;
   /** Told when a customer starts a row, and whether it gets to the cashier. */
   reportRow(customer: Customer, checkout: Checkout): void;
+  /** Where to head for the best open till, or null if none is open. */
+  tillStaging(customer: Customer): Point | null;
+  /** Told when somebody leaves a self-checkout they could not use, for a till. */
+  reportGaveUp(customer: Customer, checkout: Checkout): void;
   upsetCashier(checkout: Checkout): void;
 }
 
@@ -39,6 +44,7 @@ const HELP_TIME: Readonly<Record<HelpReason, readonly [number, number]>> = {
   [HelpReason.ForgottenScan]: TIMING.forgottenScanHelp,
   [HelpReason.AgeCheck]: TIMING.ageCheckHelp,
   [HelpReason.Suspicion]: TIMING.suspicionHelp,
+  [HelpReason.Reach]: TIMING.reachHelp,
 };
 
 const midpoint = ([min, max]: readonly [number, number]): number => (min + max) / 2;
@@ -139,6 +145,22 @@ export abstract class Checkout {
           if (row.upsetsStaff) world.upsetCashier(this);
           break;
         }
+        if (this.kind === CheckoutKind.Self && customer.itemsScanned === 0) {
+          const staging = world.tillStaging(customer);
+          const struggle = customer.trySelfCheckout(staging !== null);
+          if (struggle === Struggle.Till && staging) {
+            this.current = null;
+            this.phase = CheckoutPhase.Idle;
+            this.timer = 0;
+            customer.goToTill(world.map, staging);
+            world.reportGaveUp(customer, this);
+            break;
+          }
+          if (struggle === Struggle.Help) {
+            this.requestHelp(customer, HelpReason.Reach, world);
+            break;
+          }
+        }
         const reason = this.scanItem(customer, world);
         if (reason) this.requestHelp(customer, reason, world);
         else this.continueScanning(customer);
@@ -199,7 +221,7 @@ export abstract class Checkout {
     this.current = next;
     next.beginService(this);
     this.phase = CheckoutPhase.Scanning;
-    this.timer = randomRange(next.rng, ...this.scanTime);
+    this.timer = randomRange(next.rng, ...this.scanTime) * next.scanPace(this.kind);
   }
 
   private continueScanning(customer: Customer): void {
@@ -208,7 +230,8 @@ export abstract class Checkout {
     customer.state = paying ? CustomerState.Paying : CustomerState.Scanning;
     // Adding to the timer carries over any age-check delay and the previous tick's overshoot.
     const [min, max] = paying ? this.paymentTime : this.scanTime;
-    this.timer += randomRange(customer.rng, min, max);
+    const pace = paying ? 1 : customer.scanPace(this.kind);
+    this.timer += randomRange(customer.rng, min, max) * pace;
   }
 
   private requestHelp(customer: Customer, reason: HelpReason, world: CheckoutWorld): void {

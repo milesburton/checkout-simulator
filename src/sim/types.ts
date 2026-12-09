@@ -75,6 +75,32 @@ export enum CustomerProfile {
   Alcohol = 'Alcohol',
 }
 
+/** How somebody gets round the store. Independent of what they came to buy. */
+export enum Mobility {
+  OnFoot = 'On foot',
+  Wheelchair = 'Wheelchair',
+  /** In a wheelchair, pushed by somebody walking behind. */
+  PushedWheelchair = 'Pushed in a wheelchair',
+  /** A parent pushing a baby or toddler. */
+  Pushchair = 'Pushchair',
+  Scooter = 'Mobility scooter',
+}
+
+export interface MobilitySpec {
+  /** Relative share of arrivals. */
+  weight: number;
+  /** Walking speed as a share of what they would manage on foot. */
+  pace: number;
+  /** Extra seconds of waiting they would accept to avoid a self-checkout. */
+  reluctance: number;
+  /** Chance that a self-checkout defeats them: too high, too narrow, or no room for the buggy. */
+  struggles: number;
+  /** Of those, the share who go to a till rather than wait for staff, when a till is open. */
+  givesUp: number;
+  /** How much longer each item takes at a self-checkout, once they get going. */
+  selfScan: number;
+}
+
 export interface ProfileSpec {
   /** Relative share of arrivals. */
   weight: number;
@@ -153,6 +179,8 @@ export enum HelpReason {
   AgeCheck = 'age check',
   /** Somebody thinks they have not paid for everything. Needs security as well. */
   Suspicion = 'suspected theft',
+  /** The scanner, screen or bagging area is out of reach from a wheelchair or a scooter. */
+  Reach = 'out of reach',
 }
 
 /** What guardians do when nobody has called for them. */
@@ -327,6 +355,10 @@ export interface CustomerMetrics {
   timeInStore: number;
   servedBy: CheckoutKind | null;
   abandoned: boolean;
+  /** How they felt on the way out, 0 to 100. */
+  mood: number;
+  /** Whether this visit put them off coming back. */
+  wontReturn: boolean;
 }
 
 export interface LaneStats {
@@ -394,6 +426,24 @@ export interface WageStats {
   warehouse: number;
 }
 
+export interface MoodStats {
+  /** Average mood of everybody in the store now, 0 to 100, or null when it is empty. */
+  inStore: number | null;
+  /** Average mood on the way out, over everybody who has left. */
+  leaving: number | null;
+  /** People who have left and will not come back. */
+  wontReturn: number;
+}
+
+/** Customers who use a wheelchair, a scooter or a pushchair. */
+export interface AccessStats {
+  customers: number;
+  /** Left a self-checkout they could not use, for a till. */
+  gaveUp: number;
+  /** Needed staff to get through a self-checkout at all. */
+  helped: number;
+}
+
 export interface DeliveryStats {
   /** Couriers who have turned up, and what became of them. */
   couriers: number;
@@ -459,6 +509,8 @@ export interface StoreStats {
   security: SecurityStats;
   deliveries: DeliveryStats;
   tempers: TemperStats;
+  access: AccessStats;
+  mood: MoodStats;
   lanes: Record<CheckoutKind, LaneStats>;
 }
 

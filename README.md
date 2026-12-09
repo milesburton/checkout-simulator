@@ -52,6 +52,22 @@ happens to queues, labour, losses and profit.
   sometimes have to walk away for a while.
 - **Couriers** collect delivery-app orders and need a guardian's help to do it.
 
+**Wheelchairs, scooters and pushchairs**
+
+About one shopper in nine uses a wheelchair, is pushed in one by a carer, rides a mobility scooter or
+pushes a pushchair. They move more slowly, and most prefer a manned till. Self-checkouts are built for
+somebody standing with both hands free, so when the tills are busy and they try one, many cannot reach
+the scanner or fit the buggy in. They either give up and queue for a till, or wait for a guardian to
+scan for them. With no till open, waiting is the only choice. How they get about is decided apart from
+everything else, so it changes nobody else's shopping.
+
+**Mood**
+
+Everybody arrives in their own mood, from 0 (furious) to 100, shown as a face over their head. It falls
+as irritation builds towards the point at which they snap, and lifts when staff help them or a till is
+free straight away. The panel shows the average mood in the store now and on the way out. Anybody who
+leaves below 25, loses their temper or is wrongly accused of theft is counted as not coming back.
+
 **Weather and season**
 
 The weather changes during a run, one spell fading into the next, unless you switch that off. The panel
