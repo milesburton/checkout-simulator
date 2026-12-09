@@ -1,7 +1,8 @@
 # Checkout Simulator
 
-A joke project: a browser simulation of supermarket customer flow, taken much too seriously. The humour
-is deadpan. `README.md` says what it models.
+A browser simulation that visualises how self-service checkouts affect a supermarket's revenue and
+customer satisfaction. It is not a joke project: keep the README and docs professional. `README.md` says
+what it models, and says plainly that the project was vibe coded.
 
 ## Stack and commands
 
