@@ -4,6 +4,7 @@ import type { TileMap } from '../tileMap';
 import { followPath, randomChoice, randomInt, randomRange, weightedChoice } from '../utils';
 import type { Rng } from '../utils';
 import { CourierState, VehicleKind } from './types';
+import type { AppOrder } from './Orders';
 import type { CatalogItem, Point } from './types';
 
 /** The parts of the store a courier can see and act on. */
@@ -32,6 +33,8 @@ export class Courier {
   /** A member of staff is dealing with their order. */
   claimed = false;
   collected = false;
+  /** Their order, when the store has staff to pick and pack it while they are on the way. */
+  ticket: AppOrder | null = null;
 
   private readonly patience: number;
   private readonly handover: number;
@@ -99,6 +102,7 @@ export class Courier {
         this.waited += dt;
         if (this.claimed) break;
         if (
+          this.ticket === null &&
           world.guardianCount === 0 &&
           this.isAtCounter &&
           this.waited > TIMING.noGuardianDelay + this.handover

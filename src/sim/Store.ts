@@ -8,6 +8,7 @@ import {
   GO_BACKS,
   LANE_COUNT,
   MAX_GUARDIANS,
+  MAX_ORDER_STAFF,
   MAX_SHELF_FILLERS,
   MAX_SECURITY_GUARDS,
   MAX_ZOOM,
@@ -24,6 +25,7 @@ import {
   SITE,
   STAFF,
   STEP_SECONDS,
+  DELIVERY,
   PANIC,
   STOCK,
   THEFT,
@@ -57,6 +59,9 @@ import type { Spell } from './forecast';
 import { Courier } from './Courier';
 import { Forecourt } from './Forecourt';
 import type { CourierWorld } from './Courier';
+import { AppOrder, OrderStaff, OrderState } from './Orders';
+import type { OrderWorld } from './Orders';
+import type { StaffJob } from './jobs';
 import { Customer, profileOf } from './Customer';
 import type { CustomerWorld } from './Customer';
 import { GoBack, GoBackRun } from './GoBack';
@@ -92,6 +97,7 @@ import {
   Weather,
 } from './types';
 import type {
+  CatalogItem,
   Sky,
   Camera,
   CustomerMetrics,
@@ -132,6 +138,9 @@ interface Totals {
   cancelled: number;
   courierWait: number;
   deliveryRevenue: number;
+  orderItemsMissing: number;
+  orderReadySeconds: number;
+  ordersReady: number;
   rows: number;
   stormedOut: number;
   mobilityCustomers: number;
@@ -192,6 +201,9 @@ function emptyTotals(): Totals {
     collected: 0,
     cancelled: 0,
     courierWait: 0,
+    orderItemsMissing: 0,
+    orderReadySeconds: 0,
+    ordersReady: 0,
     deliveryRevenue: 0,
     rows: 0,
     stormedOut: 0,
@@ -250,6 +262,7 @@ function sanitise(config: SimConfig): SimConfig {
     selfCheckoutRatio: clamp(config.selfCheckoutRatio, 0, 1),
     guardians: clamp(Math.round(config.guardians), 0, MAX_GUARDIANS),
     shelfFillers: clamp(Math.round(config.shelfFillers), 0, MAX_SHELF_FILLERS),
+    orderStaff: clamp(Math.round(config.orderStaff), 0, MAX_ORDER_STAFF),
     foodToGo: config.foodToGo,
     receiptGate: config.receiptGate,
     securityGuards: clamp(Math.round(config.securityGuards), 0, MAX_SECURITY_GUARDS),
@@ -274,6 +287,7 @@ export class Store
     CheckoutWorld,
     CourierWorld,
     GuardianWorld,
+    OrderWorld,
     PoliceWorld,
     SecurityWorld,
     ThiefWorld,
@@ -292,6 +306,11 @@ export class Store
   thieves: Thief[] = [];
   police: PoliceVisit | null = null;
   couriers: Courier[] = [];
+  /** App orders that have come in, or will by the time their courier is on the way. */
+  orders: AppOrder[] = [];
+  orderStaff: OrderStaff[] = [];
+  /** Couriers whose order is in, waiting to set off for the store. */
+  private dispatched: { courier: Courier; at: number }[] = [];
   carPark!: CarPark;
   forecourt!: Forecourt;
   stockroom!: Stockroom;
@@ -461,6 +480,12 @@ export class Store
     this.nextCourier = this.courierGap();
     this.courierCount = 0;
     this.couriers = [];
+    this.orders = [];
+    this.dispatched = [];
+    this.orderStaff = Array.from(
+      { length: this.config.orderStaff },
+      (_, id) => new OrderStaff(id, createRng(seed + 7919 * (id + 31)), id === 0),
+    );
     this.expectedCouriers = new Map();
     const stockRng = createRng(seed ^ 0x3ad8025f);
     for (const shelf of this.map.shelves) {
@@ -638,6 +663,8 @@ export class Store
   }
 
   claimCourier(): Courier | null {
+    // The collection desk is the order team's, when there is one.
+    if (this.orderStaff.length > 0) return null;
     const next = this.couriers
       .filter((courier) => courier.isAtCounter && !courier.claimed)
       .reduce<Courier | null>(
@@ -652,7 +679,36 @@ export class Store
   }
 
   orderCollected(courier: Courier): void {
+    const { ticket } = courier;
+    if (ticket) {
+      courier.order.splice(0, courier.order.length, ...ticket.picked);
+      ticket.state = OrderState.Collected;
+    }
     courier.leave(this.map, true);
+  }
+
+  claimHandover(): Courier | null {
+    const ready = this.couriers.filter(
+      (courier) =>
+        courier.isAtCounter && !courier.claimed && courier.ticket?.state === OrderState.Ready,
+    );
+    if (ready.length === 0) return null;
+    const next = ready.reduce((best, each) => (best.waited >= each.waited ? best : each));
+    next.claimed = true;
+    return next;
+  }
+
+  shelvedAt(item: CatalogItem): Category {
+    return this.map.hasFoodToGo ? item.category : (item.elsewhere ?? item.category);
+  }
+
+  putBack(items: readonly CatalogItem[]): void {
+    for (const item of items) {
+      const shelf = this.map.shelves.find(
+        (each) => each.category === this.shelvedAt(item) && each.stock <= STOCK.shelfCapacity - 1,
+      );
+      if (shelf) shelf.stock++;
+    }
   }
 
   reportRow(customer: Customer, checkout: Checkout): void {
@@ -823,12 +879,11 @@ export class Store
     return this.planRestock();
   }
 
-  claimGuardianRestock(): RestockRun | null {
-    if (this.cashiers.length > 0) return null;
+  claimGuardianJob(): StaffJob | null {
     const busy = this.guardians.filter((guardian) => guardian.run).length;
     // Somebody stays with the machines, unless there is only one guardian to do everything.
     if (busy > 0 && busy >= this.guardians.length - 1) return null;
-    return this.planRestock();
+    return this.claimGoBack() ?? (this.cashiers.length > 0 ? null : this.planRestock());
   }
 
   getStats(): StoreStats {
@@ -863,8 +918,15 @@ export class Store
     const cashierCost =
       (manned.lanes * hours - cashierRestocking / 3600) * ECONOMICS.cashierPerHour;
     const forecourtCost = this.forecourt.wages;
+    const ordersCost = this.orderStaff.length * hours * ECONOMICS.shopFloorPerHour;
     const laborCost =
-      cashierCost + shopFloorCost + guardianCost + securityCost + warehouseCost + forecourtCost;
+      cashierCost +
+      shopFloorCost +
+      guardianCost +
+      securityCost +
+      warehouseCost +
+      ordersCost +
+      forecourtCost;
     const fuel = this.forecourt.stats();
     const fuelMargin = fuel.litres * FUEL.marginPerLitre;
     const equipmentCost = self.lanes * hours * ECONOMICS.selfCheckoutPerHour;
@@ -913,6 +975,7 @@ export class Store
         guardians: guardianCost,
         security: securityCost,
         warehouse: warehouseCost,
+        orders: ordersCost,
         forecourt: forecourtCost,
       },
       traffic: {
@@ -951,6 +1014,12 @@ export class Store
         waiting: this.couriers.filter((each) => each.isWaiting).length,
         avgWaitSeconds: average(totals.courierWait, totals.collected + totals.cancelled),
         revenue: totals.deliveryRevenue,
+        inProgress: this.orders.filter(
+          (each) => each.placedAt <= this.clock && each.isOpen && each.state !== OrderState.Ready,
+        ).length,
+        ready: this.orders.filter((each) => each.state === OrderState.Ready).length,
+        itemsMissing: totals.orderItemsMissing,
+        avgReadySeconds: average(totals.orderReadySeconds, totals.ordersReady),
       },
       tempers: {
         rows: totals.rows,
@@ -1079,6 +1148,8 @@ export class Store
     for (const worker of this.warehouseWorkers) worker.update(STEP_SECONDS, this);
     this.assignCollectionSlots();
     for (const courier of this.couriers) courier.update(STEP_SECONDS, this);
+    const pickers = this.orderStaff.length - 1;
+    for (const member of this.orderStaff) member.update(STEP_SECONDS, this, pickers);
     this.gate?.update(STEP_SECONDS);
     for (const cashier of this.cashiers) cashier.update(STEP_SECONDS, this.map);
     for (const thief of this.thieves) thief.update(STEP_SECONDS, this);
@@ -1155,9 +1226,26 @@ export class Store
       // Negative, so that they are never mistaken for a customer.
       const id = -++this.courierCount;
       const courier = new Courier(id, createRng(Math.floor(this.deliveryRng() * 2 ** 32)));
-      this.expectedCouriers.set(id, courier);
-      this.carPark.expect({ id, profile: null, vehicle: courier.vehicle, at }, this.clock);
       this.nextCourier += this.courierGap();
+      if (this.orderStaff.length === 0) {
+        this.dispatched.push({ courier, at });
+        continue;
+      }
+      // With staff to pick it, the order comes in first and the courier follows.
+      const arrives = at + randomRange(this.deliveryRng, ...DELIVERY.lead);
+      if (start + arrives >= this.config.closesAt * 3600) continue;
+      courier.ticket = new AppOrder(id, courier.order, at);
+      this.orders.push(courier.ticket);
+      this.dispatched.push({ courier, at: arrives });
+    }
+    const due = this.dispatched.filter((each) => each.at <= horizon);
+    this.dispatched = this.dispatched.filter((each) => each.at > horizon);
+    for (const { courier, at } of due) {
+      this.expectedCouriers.set(courier.id, courier);
+      this.carPark.expect(
+        { id: courier.id, profile: null, vehicle: courier.vehicle, at },
+        this.clock,
+      );
     }
   }
 
@@ -1205,7 +1293,11 @@ export class Store
 
   private admitCourier(courier: Courier): void {
     this.totals.couriers++;
-    // Orders are picked before the courier gets here. Anything sold out is left off.
+    if (courier.ticket) {
+      this.couriers.push(courier);
+      return;
+    }
+    // With no order team, orders are picked off-screen before the courier gets here.
     const picked = courier.order.filter((item) => {
       const category = this.map.hasFoodToGo ? item.category : (item.elsewhere ?? item.category);
       const shelf = this.map.shelves.find((each) => each.category === category);
@@ -1242,18 +1334,32 @@ export class Store
   }
 
   private recordCouriers(): void {
+    for (const courier of this.couriers) {
+      // Everything on the order had sold out, so there is nothing to wait for.
+      if (courier.isWaiting && courier.ticket?.state === OrderState.Cancelled) {
+        courier.leave(this.map, false);
+      }
+    }
     const gone = this.couriers.filter((each) => each.state === CourierState.Gone);
     if (gone.length === 0) return;
     this.couriers = this.couriers.filter((each) => each.state !== CourierState.Gone);
     for (const courier of gone) {
       this.totals.courierWait += courier.waited;
+      const { ticket } = courier;
+      if (ticket) {
+        this.totals.orderItemsMissing += ticket.missing;
+        if (ticket.readyAt !== null) {
+          this.totals.orderReadySeconds += ticket.readyAt - ticket.placedAt;
+          this.totals.ordersReady++;
+        }
+        this.orders = this.orders.filter((each) => each !== ticket);
+      }
       if (courier.collected) {
         this.totals.collected++;
         this.totals.deliveryRevenue += courier.orderValue;
       } else {
         this.totals.cancelled++;
-        // The goods go back on the shelves.
-        this.returnStock(courier);
+        this.cancelOrder(courier);
         this.notice(
           `Courier gave up after ${Math.round(courier.waited / 60)} min: order cancelled`,
         );
@@ -1265,14 +1371,15 @@ export class Store
     }
   }
 
-  private returnStock({ order }: Courier): void {
-    for (const item of order) {
-      const category = this.map.hasFoodToGo ? item.category : (item.elsewhere ?? item.category);
-      const shelf = this.map.shelves.find(
-        (each) => each.category === category && each.stock <= STOCK.shelfCapacity - 1,
-      );
-      if (shelf) shelf.stock++;
+  /** The goods go back on the shelves, unless whoever is picking or packing them sees to it. */
+  private cancelOrder({ order, ticket }: Courier): void {
+    if (!ticket) {
+      this.putBack(order);
+      return;
     }
+    const held = this.orderStaff.some((member) => member.order === ticket);
+    if (!held && ticket.state !== OrderState.Cancelled) this.putBack(ticket.picked);
+    ticket.state = OrderState.Cancelled;
   }
 
   private courierGap(): number {

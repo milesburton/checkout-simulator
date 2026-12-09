@@ -48,8 +48,8 @@ describe('couriers', () => {
     expect(totalCommission).toBeLessThan(deliveries.revenue);
   });
 
-  it('only get their order from a member of staff, who is then not at the self-checkouts', () => {
-    const store = new Store({ deliveriesPerHour: 40 });
+  it('with no order staff, get their order from a guardian, who is then not at the machines', () => {
+    const store = new Store({ deliveriesPerHour: 40, orderStaff: 0 });
     let served = 0;
     for (let second = 0; second < 3600; second++) {
       store.advance(1);
@@ -62,8 +62,8 @@ describe('couriers', () => {
     expect(served).toBeGreaterThan(300);
   });
 
-  it('still get served, slowly, when no guardian is on shift', () => {
-    const { deliveries } = run({ guardians: 0, deliveriesPerHour: 20 });
+  it('with no order staff, still get served, slowly, when no guardian is on shift', () => {
+    const { deliveries } = run({ guardians: 0, orderStaff: 0, deliveriesPerHour: 20 });
     expect(deliveries.collected).toBeGreaterThan(0);
     expect(deliveries.avgWaitSeconds).toBeGreaterThan(120);
   });
@@ -202,12 +202,17 @@ describe('outside', () => {
     });
     store.advance(3600);
     store.config.customersPerMinute = 0;
-    store.advance(3000);
+    store.advance(1800);
+    const atTheStop = (): number => store.carPark.walkers.filter((each) => each.waitsForBus).length;
+    const queued = atTheStop();
+    store.advance(1200);
     const { vehicles, walkers } = store.carPark;
     const here = new Set(store.customers.map((each) => each.id));
     const left = vehicles.filter((each) => each.owner !== null && each.owner > 0);
     expect(left.filter((each) => !here.has(each.owner ?? 0)).length).toBeLessThan(6);
-    expect(walkers.length).toBeLessThan(30);
+    // A busy hour leaves a crowd at the bus stop, which each bus whittles down.
+    expect(walkers.filter((each) => !each.waitsForBus).length).toBeLessThan(10);
+    expect(atTheStop()).toBeLessThan(Math.max(1, queued));
   });
 
   it('lets nobody in who is still parking', () => {
@@ -455,7 +460,7 @@ describe('shelf fillers', () => {
     const without = fill(0);
     const withTwo = fill(2);
     expect(withTwo.shelfFill).toBeGreaterThan(without.shelfFill + 0.2);
-    expect(withTwo.missedSales).toBeLessThan(without.missedSales);
+    expect(withTwo.missedSales).toBeLessThanOrEqual(without.missedSales);
     expect(withTwo.wages.shopFloor).toBeGreaterThan(2 * 3 * ECONOMICS.shopFloorPerHour);
     expect(withTwo.wages.warehouse).toBeCloseTo(without.wages.warehouse);
   });

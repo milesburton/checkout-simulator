@@ -228,7 +228,10 @@ describe('getStats', () => {
     const tills = (8 - floorHours) * ECONOMICS.cashierPerHour;
     // And somebody is always on the petrol station kiosk.
     const kiosk = ECONOMICS.cashierPerHour;
-    const labour = tills + stats.wages.shopFloor + guardians + security + warehouse + kiosk;
+    const orders = DEFAULT_CONFIG.orderStaff * ECONOMICS.shopFloorPerHour;
+    expect(stats.wages.orders).toBeCloseTo(orders);
+    const labour =
+      tills + stats.wages.shopFloor + guardians + security + warehouse + orders + kiosk;
     const fuel = stats.fuel.litres * FUEL.marginPerLitre;
     const equipment = 8 * ECONOMICS.selfCheckoutPerHour;
     expect(stats.totalGuardianCost).toBeCloseTo(guardians);

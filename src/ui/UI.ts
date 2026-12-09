@@ -81,6 +81,7 @@ export class UI {
     selfCheckoutRatio: element('self-ratio', HTMLInputElement),
     guardians: element('guardians', HTMLInputElement),
     shelfFillers: element('shelf-fillers', HTMLInputElement),
+    orderStaff: element('order-staff', HTMLInputElement),
     opensAt: element('opens-at', HTMLInputElement),
     closesAt: element('closes-at', HTMLInputElement),
     securityGuards: element('security', HTMLInputElement),
@@ -130,6 +131,7 @@ export class UI {
     wageGuardians: element('stat-wage-guardians', HTMLElement),
     wageSecurity: element('stat-wage-security', HTMLElement),
     wageWarehouse: element('stat-wage-warehouse', HTMLElement),
+    wageOrders: element('stat-wage-orders', HTMLElement),
     wageForecourt: element('stat-wage-forecourt', HTMLElement),
     fuelTank: element('stat-fuel-tank', HTMLElement),
     fuelQueue: element('stat-fuel-queue', HTMLElement),
@@ -148,6 +150,10 @@ export class UI {
     spills: element('stat-spills', HTMLElement),
     lorries: element('stat-lorries', HTMLElement),
     orders: element('stat-orders', HTMLElement),
+    ordersInProgress: element('stat-orders-in-progress', HTMLElement),
+    ordersReady: element('stat-orders-ready', HTMLElement),
+    ordersReadyTime: element('stat-orders-ready-time', HTMLElement),
+    ordersMissing: element('stat-orders-missing', HTMLElement),
     courierWait: element('stat-courier-wait', HTMLElement),
     commission: element('stat-commission', HTMLElement),
     rows: element('stat-rows', HTMLElement),
@@ -232,6 +238,7 @@ export class UI {
     inputs.selfCheckoutRatio.value = String(config.selfCheckoutRatio);
     inputs.guardians.value = String(config.guardians);
     inputs.shelfFillers.value = String(config.shelfFillers);
+    inputs.orderStaff.value = String(config.orderStaff);
     inputs.opensAt.value = String(config.opensAt);
     inputs.closesAt.value = String(config.closesAt);
     inputs.securityGuards.value = String(config.securityGuards);
@@ -331,6 +338,7 @@ export class UI {
       ['Security', STAFF_COLOURS.security] as const,
       ['Police', STAFF_COLOURS.police] as const,
       ['Warehouse', STAFF_COLOURS.warehouse] as const,
+      ['Online orders', STAFF_COLOURS.orders] as const,
       ['Courier', STAFF_COLOURS.courier] as const,
       ['Thief', STAFF_COLOURS.thief] as const,
     ];
@@ -350,6 +358,7 @@ export class UI {
       selfCheckoutRatio: this.inputs.selfCheckoutRatio.valueAsNumber,
       guardians: this.inputs.guardians.valueAsNumber,
       shelfFillers: this.inputs.shelfFillers.valueAsNumber,
+      orderStaff: this.inputs.orderStaff.valueAsNumber,
       securityGuards: this.inputs.securityGuards.valueAsNumber,
       foodToGo: this.inputs.foodToGo.checked,
       receiptGate: this.inputs.receiptGate.checked,
@@ -387,6 +396,10 @@ export class UI {
     show(this.inputs.selfCheckoutRatio, `${selfLanes} of ${LANE_COUNT} lanes`);
     show(this.inputs.guardians, String(next.guardians));
     show(this.inputs.shelfFillers, String(next.shelfFillers));
+    show(
+      this.inputs.orderStaff,
+      next.orderStaff === 0 ? 'None: guardians hand over' : String(next.orderStaff),
+    );
     show(this.inputs.securityGuards, String(next.securityGuards));
     show(this.inputs.opensAt, clockFace(next.opensAt * 3600));
     show(this.inputs.closesAt, clockFace(next.closesAt * 3600));
@@ -486,6 +499,7 @@ export class UI {
     setText(this.stats.wageGuardians, pounds.format(wages.guardians));
     setText(this.stats.wageSecurity, pounds.format(wages.security));
     setText(this.stats.wageWarehouse, pounds.format(wages.warehouse));
+    setText(this.stats.wageOrders, pounds.format(wages.orders));
     setText(this.stats.wageForecourt, pounds.format(wages.forecourt));
     const { fuel } = stats;
     let tank = `${Math.round(fuel.tankFill * 100)}%`;
@@ -510,6 +524,10 @@ export class UI {
     setText(this.stats.lorries, String(stats.lorriesUnloaded));
     const { deliveries, tempers } = stats;
     setText(this.stats.orders, `${deliveries.collected} of ${deliveries.couriers}`);
+    setText(this.stats.ordersInProgress, String(deliveries.inProgress));
+    setText(this.stats.ordersReady, String(deliveries.ready));
+    setText(this.stats.ordersReadyTime, duration(deliveries.avgReadySeconds));
+    setText(this.stats.ordersMissing, String(deliveries.itemsMissing));
     setText(this.stats.courierWait, duration(deliveries.avgWaitSeconds));
     setText(this.stats.commission, pounds.format(stats.totalCommission));
     setText(this.stats.rows, String(tempers.rows));
@@ -609,7 +627,19 @@ export class UI {
       return `Courier (${courier.vehicle.toLowerCase()})\n${courier.state}\n${courier.order.length} items, ${value}`;
     }
     const worker = this.store.warehouseWorkers.find(isHere);
-    if (worker) return `Warehouse worker ${worker.id + 1}\n${worker.state}`;
+    if (worker) {
+      const role = worker.onShopFloor ? 'Shelf filler' : 'Warehouse worker';
+      return `${role} ${worker.id + 1}\n${worker.state}`;
+    }
+    const member = this.store.orderStaff.find(isHere);
+    if (member) {
+      const role = member.onDesk ? 'Collection desk' : `Order picker ${member.id}`;
+      const order = member.order ?? member.courier?.ticket;
+      const detail = order
+        ? `\nOrder ${-order.id}: ${member.load} of ${order.items.length} items`
+        : '';
+      return `${role}\n${member.state}${detail}`;
+    }
     const thief = this.store.thieves.find(isHere);
     if (thief) {
       return `${thief.kind}\n${thief.state}\n${thief.items} items, ${pounds.format(thief.haul)} at cost`;

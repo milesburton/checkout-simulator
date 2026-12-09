@@ -179,7 +179,7 @@ function drawFixture(ctx: Ctx, map: TileMap, tile: Tile, level: number): void {
       drawServingCounter(ctx, tile);
       break;
     case TileType.CollectionPoint:
-      drawCollectionPoint(ctx, tile);
+      drawCollectionPoint(ctx);
       break;
     default:
       break;
@@ -911,16 +911,10 @@ function drawServingCounter(ctx: Ctx, { x }: Tile): void {
   onFront(ctx, 0, 0.8, 17, () => rect(ctx, 0, 4, S, 6, '#3f7fb5'));
 }
 
-/** A counter with orders bagged up and waiting. */
-function drawCollectionPoint(ctx: Ctx, { x, y }: Tile): void {
+/** The counter where couriers collect orders. The bags waiting on it are drawn as they are packed. */
+function drawCollectionPoint(ctx: Ctx): void {
   box(ctx, 0.2, 0, 0, 0.6, 1, 17, '#e9ecec');
   onSide(ctx, 0.8, 1, 17, () => rect(ctx, 0, 3, S, 8, '#12b5ad'));
-  for (let i = 0; i < 2; i++) {
-    if (noise(x, y, i) < 0.25) continue;
-    const at = 0.1 + i * 0.48;
-    box(ctx, 0.32, at, 17, 0.28, 0.3, 9 + noise(x, y, i + 4) * 4, '#c99a62');
-    box(ctx, 0.4, at + 0.08, 17 + 12, 0.12, 0.12, 1.5, '#ffffff');
-  }
 }
 
 /** Walk-in freezer, cut away at the top and front so that its contents show. */
