@@ -2,6 +2,7 @@ import { MAP_HEIGHT, MAP_WIDTH, TILE_SIZE as S } from '../data';
 import { CAR_PARK, columnCentre } from '../sim/CarPark';
 import { Season, Weather } from '../sim/types';
 import { project, unproject } from '../utils';
+import { drawForecourtGround } from './forecourtArt';
 import { Sprite, box, onFront, onTop, polygon } from './iso';
 import { FONT, circle, ellipse, line, noise, rect } from './paint';
 import type { Ctx } from './paint';
@@ -119,6 +120,7 @@ function drawTarmac(ctx: Ctx): void {
   ctx.strokeRect((busStop.x - 5.5) * S, (road.top + 0.3) * S, 11 * S, 2.9 * S);
   marking(ctx, 'BUS STOP', busStop.x, road.top + 1.75, 46);
 
+  drawForecourtGround(ctx);
   drawBays(ctx);
   // The building's shadow on the ground to its right.
   rect(ctx, MAP_WIDTH * S, 10, 22, MAP_HEIGHT * S, 'rgba(25, 30, 20, 0.22)');
@@ -341,7 +343,18 @@ function nearBuildings(x: number, y: number): boolean {
   const onPath = y > top - 0.5 && y < top + 7;
   const inYard = x > yard.left - 1 && x < yard.right + 5 && y > yard.top - 2 && y < yard.bottom + 5;
   const onService = x > serviceRoad.left - 2 && x < serviceRoad.right + 5 && y > yard.top;
-  return besideStore || onCarPark || onRoad || onPath || inYard || (onService && y < road.top);
+  const { forecourt } = CAR_PARK;
+  const onForecourt =
+    x > forecourt.left - 2 && x < forecourt.right + 5 && y > forecourt.top - 2 && y < road.top;
+  return (
+    besideStore ||
+    onCarPark ||
+    onRoad ||
+    onPath ||
+    inYard ||
+    onForecourt ||
+    (onService && y < road.top)
+  );
 }
 
 function drawTrolleyPark(ctx: Ctx): void {

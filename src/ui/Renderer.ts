@@ -40,6 +40,7 @@ import { LAYOUT } from '../tileMap';
 import type { Tile, TileMap } from '../tileMap';
 import { lerp, project, screenToWorld } from '../utils';
 import { paintFloor } from './floorArt';
+import { forecourtFixtures } from './forecourtArt';
 import { drawGrounds, outdoorFixtures, visible } from './groundsArt';
 import type { View } from './groundsArt';
 import { box, onFront, onSide, onTop, polygon } from './iso';
@@ -220,8 +221,14 @@ function officerLook(id: number): Look {
   };
 }
 
-function walkerLook({ id, profile, isThief, isOfficer, load }: Walker, seed: number): Look {
+const MOTORIST_TOPS = ['#3b4a5c', '#7a2e2e', '#2f6b4f', '#5c4a7a', '#8a6a2a', '#2b2b2b'];
+
+function walkerLook(walker: Walker, seed: number): Look {
+  const { id, profile, isThief, isOfficer, isMotorist, load } = walker;
   if (isOfficer) return officerLook(id - 900_001);
+  if (isMotorist) {
+    return { id, top: pick(MOTORIST_TOPS, noise(id, 41)), carrying: Carrying.Nothing, items: 0 };
+  }
   let carrying = load.bag ? Carrying.Bag : Carrying.Nothing;
   if (load.trolley) carrying = Carrying.Trolley;
   if (isThief) {
@@ -594,6 +601,10 @@ export class Renderer {
     }
     for (const fixture of this.outdoors.fixtures) {
       add(fixture, 160, () => fixture.draw(ctx));
+    }
+    const signs = { dry: store.forecourt.dry, limit: config.fuelLimit };
+    for (const fixture of forecourtFixtures(signs)) {
+      add(fixture, 300, () => fixture.draw(ctx), false, fixture.depth);
     }
     for (const vehicle of carPark.vehicles) {
       const at = this.smooth(vehicle, vehicle);

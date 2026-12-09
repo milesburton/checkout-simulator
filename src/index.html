@@ -82,6 +82,10 @@
           <input type="checkbox" id="purchase-limit" />
           Limit of 2 on hoarded items
         </label>
+        <label class="check">
+          <input type="checkbox" id="fuel-limit" />
+          £30 fuel limit per driver
+        </label>
 
         <p id="pending" class="pending" role="status"></p>
         <div class="buttons">
@@ -240,6 +244,37 @@
           <div>
             <dt>Warehouse</dt>
             <dd id="stat-wage-warehouse"></dd>
+          </div>
+          <div>
+            <dt>Petrol station kiosk</dt>
+            <dd id="stat-wage-forecourt"></dd>
+          </div>
+        </dl>
+        <h3>Petrol station</h3>
+        <dl class="stats">
+          <div>
+            <dt>Fuel tanks</dt>
+            <dd id="stat-fuel-tank"></dd>
+          </div>
+          <div>
+            <dt>Queuing for fuel now</dt>
+            <dd id="stat-fuel-queue"></dd>
+          </div>
+          <div>
+            <dt>Drivers served</dt>
+            <dd id="stat-fuel-served"></dd>
+          </div>
+          <div>
+            <dt>Drivers who gave up</dt>
+            <dd id="stat-fuel-away"></dd>
+          </div>
+          <div>
+            <dt>Fuel sold</dt>
+            <dd id="stat-fuel-sold"></dd>
+          </div>
+          <div>
+            <dt>Fuel profit, after the kiosk</dt>
+            <dd id="stat-fuel-profit"></dd>
           </div>
         </dl>
         <h3>Getting here</h3>

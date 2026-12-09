@@ -89,6 +89,7 @@ export class UI {
     foodToGo: element('food-to-go', HTMLInputElement),
     receiptGate: element('receipt-gate', HTMLInputElement),
     purchaseLimit: element('purchase-limit', HTMLInputElement),
+    fuelLimit: element('fuel-limit', HTMLInputElement),
     changeableWeather: element('changeable-weather', HTMLInputElement),
     deliveriesPerHour: element('deliveries', HTMLInputElement),
     lorriesPerHour: element('lorries', HTMLInputElement),
@@ -131,6 +132,13 @@ export class UI {
     wageGuardians: element('stat-wage-guardians', HTMLElement),
     wageSecurity: element('stat-wage-security', HTMLElement),
     wageWarehouse: element('stat-wage-warehouse', HTMLElement),
+    wageForecourt: element('stat-wage-forecourt', HTMLElement),
+    fuelTank: element('stat-fuel-tank', HTMLElement),
+    fuelQueue: element('stat-fuel-queue', HTMLElement),
+    fuelServed: element('stat-fuel-served', HTMLElement),
+    fuelAway: element('stat-fuel-away', HTMLElement),
+    fuelSold: element('stat-fuel-sold', HTMLElement),
+    fuelProfit: element('stat-fuel-profit', HTMLElement),
     parkingDelay: element('stat-parking-delay', HTMLElement),
     parkingQueue: element('stat-parking-queue', HTMLElement),
     turnedAway: element('stat-turned-away', HTMLElement),
@@ -220,6 +228,7 @@ export class UI {
     inputs.foodToGo.checked = config.foodToGo;
     inputs.receiptGate.checked = config.receiptGate;
     inputs.purchaseLimit.checked = config.purchaseLimit;
+    inputs.fuelLimit.checked = config.fuelLimit;
     inputs.changeableWeather.checked = config.changeableWeather;
     inputs.deliveriesPerHour.value = String(config.deliveriesPerHour);
     inputs.lorriesPerHour.value = String(config.lorriesPerHour);
@@ -333,6 +342,7 @@ export class UI {
       foodToGo: this.inputs.foodToGo.checked,
       receiptGate: this.inputs.receiptGate.checked,
       purchaseLimit: this.inputs.purchaseLimit.checked,
+      fuelLimit: this.inputs.fuelLimit.checked,
       deliveriesPerHour: this.inputs.deliveriesPerHour.valueAsNumber,
       lorriesPerHour: this.inputs.lorriesPerHour.valueAsNumber,
       weather: this.choices.weather.value as Weather,
@@ -460,6 +470,18 @@ export class UI {
     setText(this.stats.wageGuardians, pounds.format(wages.guardians));
     setText(this.stats.wageSecurity, pounds.format(wages.security));
     setText(this.stats.wageWarehouse, pounds.format(wages.warehouse));
+    setText(this.stats.wageForecourt, pounds.format(wages.forecourt));
+    const { fuel } = stats;
+    let tank = `${Math.round(fuel.tankFill * 100)}%`;
+    if (fuel.dry) tank = 'Dry';
+    if (fuel.tankerDue) tank += ', tanker due';
+    setText(this.stats.fuelTank, tank);
+    setText(this.stats.fuelQueue, String(fuel.queue));
+    setText(this.stats.fuelServed, String(fuel.served));
+    setText(this.stats.fuelAway, String(fuel.turnedAway));
+    const litres = new Intl.NumberFormat('en-GB').format(Math.round(fuel.litres));
+    setText(this.stats.fuelSold, `${litres} l, ${pounds.format(fuel.sales)}`);
+    setText(this.stats.fuelProfit, pounds.format(fuel.profit));
     setText(this.stats.parkingDelay, duration(traffic.avgDelaySeconds));
     setText(this.stats.parkingQueue, String(traffic.waiting));
     setText(this.stats.turnedAway, String(traffic.turnedAway));

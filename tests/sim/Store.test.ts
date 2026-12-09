@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_CONFIG,
   ECONOMICS,
+  FUEL,
   LANE_COUNT,
   MAX_ZOOM,
   MIN_ZOOM,
@@ -198,15 +199,18 @@ describe('getStats', () => {
     const floorHours = stats.wages.shopFloor / ECONOMICS.shopFloorPerHour;
     expect(floorHours).toBeGreaterThan(0);
     const tills = (8 - floorHours) * ECONOMICS.cashierPerHour;
-    const labour = tills + stats.wages.shopFloor + guardians + security + warehouse;
+    // And somebody is always on the petrol station kiosk.
+    const kiosk = ECONOMICS.cashierPerHour;
+    const labour = tills + stats.wages.shopFloor + guardians + security + warehouse + kiosk;
+    const fuel = stats.fuel.litres * FUEL.marginPerLitre;
     const equipment = 8 * ECONOMICS.selfCheckoutPerHour;
     expect(stats.totalGuardianCost).toBeCloseTo(guardians);
     expect(stats.totalLaborCost).toBeCloseTo(labour);
     expect(stats.totalSecurityCost).toBeCloseTo(security);
-    expect(stats.netProfit).toBeCloseTo(-labour - equipment - stats.totalShrinkage);
+    expect(stats.netProfit).toBeCloseTo(-labour - equipment - stats.totalShrinkage + fuel);
   });
 
-  it('derives net profit from margin, labour, equipment and shrinkage', () => {
+  it('derives net profit from margin, labour, equipment, shrinkage and fuel', () => {
     const store = new Store();
     store.advance(1800);
     const stats = store.getStats();
@@ -216,7 +220,8 @@ describe('getStats', () => {
         stats.totalLaborCost -
         stats.totalEquipmentCost -
         stats.totalCommission -
-        stats.totalShrinkage,
+        stats.totalShrinkage +
+        stats.fuel.litres * FUEL.marginPerLitre,
     );
   });
 });

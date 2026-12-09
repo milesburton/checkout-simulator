@@ -159,13 +159,17 @@ describe('outside', () => {
     const seen = new Set<VehicleKind>();
     let nearDoor = 0;
     let entered = 0;
+    // Two seconds back: somebody who reaches the door on the last tick of one second goes in on
+    // the first tick of the next, by when they are no longer outside.
     let before = new Map<number, number>();
+    let earlier = new Map<number, number>();
     store.events.on('customerEntered', ({ id }) => {
       entered++;
-      if ((before.get(id) ?? Infinity) < 6) nearDoor++;
+      if (Math.min(before.get(id) ?? Infinity, earlier.get(id) ?? Infinity) < 6) nearDoor++;
     });
     for (let i = 0; i < 3600; i++) {
       const { walkers, vehicles } = store.carPark;
+      earlier = before;
       before = new Map(
         walkers.map(({ id, position }) => [id, Math.hypot(position.x - 4.7, position.y - 32.2)]),
       );
@@ -175,7 +179,9 @@ describe('outside', () => {
       store.advance(1);
     }
     expect(nearDoor / entered).toBeGreaterThan(0.9);
-    expect(seen).toEqual(new Set(Object.values(VehicleKind)));
+    // Tankers only come when the petrol station runs low: see forecourt.test.ts.
+    const expected = Object.values(VehicleKind).filter((kind) => kind !== VehicleKind.Tanker);
+    expect(seen).toEqual(new Set(expected));
   });
 
   it('does not jam, even when very busy', () => {

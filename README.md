@@ -81,6 +81,18 @@ The Covid-19 style event brings more people with fuller baskets and shorter temp
 roll they do not need, and the emptier the shelf, the more of them join in. An optional limit of two
 per customer rations it.
 
+**Petrol station**
+
+A petrol station stands on the road before the turning into the car park, with eight pumps, a kiosk
+and a tanker that comes when the tanks run low. Drivers queue for it on the public road, so its queue
+holds up shoppers and buses too, and anybody stuck behind it pulls out and passes once they have waited
+a while. Most drivers pay at the kiosk, and its one cashier is usually what limits how many get served.
+The fuel margin, less the cashier's pay, counts towards net profit.
+
+The 2021 petrol crisis event brings several times as many drivers, and the longer the queue, the more
+join it. The tanks start low and tankers are slow to come, so the station can run dry and send
+everybody away. An optional £30 limit per driver, like the toilet roll limit, keeps it open for longer.
+
 **Outside**
 
 Cars, taxis, buses, couriers, lorries, police and pedestrians share one road and can hold each other
@@ -178,6 +190,8 @@ Everything is in `src/data.ts`:
 | `FORECAST`                         | How long spells of weather last, and what can follow     |
 | `PANIC`, `ALARM`                   | Hoarding and rationing, and how police unsettle shoppers |
 | `DISRUPTION`                       | How much incidents slow down people nearby               |
+| `MOBILITY`, `MOOD`                 | Wheelchairs, scooters and pushchairs, and customer mood  |
+| `FUEL`, `FUEL_CRISIS`              | The petrol station, its tankers, and the petrol crisis   |
 
 ## Extending
 

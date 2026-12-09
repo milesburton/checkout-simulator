@@ -57,15 +57,36 @@ export const CAR_PARK = {
   serviceRoad: { left: MAP_WIDTH + 13, right: MAP_WIDTH + 19 },
   /** The public road in front of everything. */
   road: { top: MAP_HEIGHT + 44, bottom: MAP_HEIGHT + 51 },
+  /**
+   * The petrol station, before the turning into the car park, so its queue holds up everybody
+   * coming to the store. Cars drive in on the left and out on the right.
+   */
+  forecourt: {
+    left: -69,
+    right: -37,
+    top: MAP_HEIGHT + 21,
+    entryX: -60,
+    exitX: -40,
+    /** Where the first car in the queue waits on the road. */
+    queueX: -64,
+    /** Lanes beside the pump islands, and the two pumps along each. The far one fills first. */
+    pumpLanes: [MAP_HEIGHT + 29, MAP_HEIGHT + 33.5, MAP_HEIGHT + 36, MAP_HEIGHT + 40.5],
+    pumpXs: [-46, -53],
+    islands: [MAP_HEIGHT + 31.25, MAP_HEIGHT + 38.25],
+    kiosk: { left: -67, right: -62, top: MAP_HEIGHT + 22, bottom: MAP_HEIGHT + 26.5 },
+    tankerStop: { x: -45, y: MAP_HEIGHT + 25.2 },
+  },
 } as const;
 
 const BAY_COUNT = CAR_PARK.rows.length * CAR_PARK.baysPerRow;
 const WAY_IN = LEFT + 2.5;
 const WAY_OUT = RIGHT - 2.5;
-const NEAR_LANE = CAR_PARK.road.top + 1.8;
+export const NEAR_LANE = CAR_PARK.road.top + 1.8;
 const FAR_LANE = CAR_PARK.road.bottom - 1.8;
+/** Between the two lanes, for overtaking and for the police. */
+export const MIDDLE_LANE = (NEAR_LANE + FAR_LANE) / 2;
 /** Where vehicles and pedestrians appear and disappear, well out of sight. */
-const ROAD_ENDS = { left: -110, right: 170 };
+export const ROAD_ENDS = { left: -110, right: 170 };
 const PATH_ENDS = { left: -60, right: 110 };
 /** Line people walk along in front of the store. */
 const PATH_Y = MAP_HEIGHT + 2.4;
@@ -89,6 +110,7 @@ export const VEHICLE_LENGTH: Readonly<Record<VehicleKind, number>> = {
   [VehicleKind.Bus]: 9,
   [VehicleKind.Lorry]: 10,
   [VehicleKind.Police]: 4.1,
+  [VehicleKind.Tanker]: 10,
 };
 
 /** Not a number that any parking bay has. */
@@ -129,6 +151,8 @@ export interface Vehicle {
   held: number;
   /** Seconds its driver will still wait for a space, or null if they are not looking for one. */
   searching: number | null;
+  /** On its way to fill up, or queuing to. Never pushes past what is in front. */
+  fuel: boolean;
 }
 
 /** Somebody on their way to the store. Couriers have no profile. */
@@ -154,6 +178,8 @@ export interface Walker {
   profile: CustomerProfile | null;
   isThief: boolean;
   isOfficer: boolean;
+  /** A driver at the petrol station. */
+  isMotorist: boolean;
   position: Point;
   load: Load;
   speed: number;
@@ -224,6 +250,27 @@ export class CarPark {
         this.park(this.createVehicle(VehicleKind.Car), bay);
       }
     }
+  }
+
+  /** A vehicle of this kind, not yet anywhere. */
+  newVehicle(kind: VehicleKind): Vehicle {
+    return this.createVehicle(kind);
+  }
+
+  /** Brings a vehicle onto the road at `at`, once there is room for it. */
+  enterRoad(vehicle: Vehicle, at: number): void {
+    this.scheduled.push({ at, vehicle });
+  }
+
+  /** Vehicles due on the road that cannot get on it yet, or have not been seen. */
+  get offRoad(): readonly Vehicle[] {
+    return this.scheduled.map(({ vehicle }) => vehicle);
+  }
+
+  /** Takes a vehicle off the road, or out of the line of those waiting to get on it. */
+  remove(vehicle: Vehicle): void {
+    this.vehicles = this.vehicles.filter((each) => each !== vehicle);
+    this.scheduled = this.scheduled.filter((each) => each.vehicle !== vehicle);
   }
 
   /** Plans somebody's journey. Called before they need to set off, except when the store opens. */
@@ -702,11 +749,14 @@ export class CarPark {
       const uy = dy / distance;
       // Everybody makes way for the police.
       const yields = vehicle.pushing === 0 && vehicle.kind !== VehicleKind.Police;
-      if (yields && this.isBlocked(vehicle, ux, uy, moving)) {
+      const blocker = yields ? this.blockerOf(vehicle, ux, uy, moving) : null;
+      if (blocker) {
         vehicle.waited += dt;
         vehicle.held += dt;
-        // Nobody waits for ever, so vehicles can never block each other for good.
-        if (vehicle.waited > OUTSIDE.patience && vehicle.searching === null)
+        if (blocker !== 'person' && blocker.fuel && this.overtake(vehicle, ux)) return;
+        // Nobody waits for ever, so vehicles can never block each other for good. Queues are different.
+        const queues = vehicle.searching !== null || vehicle.fuel;
+        if (vehicle.waited > OUTSIDE.patience && !queues)
           Object.assign(vehicle, { pushing: 3, waited: 0 });
         return;
       }
@@ -734,15 +784,39 @@ export class CarPark {
     }
   }
 
-  /** Whether a vehicle or a person is close in front. */
-  private isBlocked(self: Vehicle, ux: number, uy: number, moving: readonly Vehicle[]): boolean {
+  /**
+   * Somebody stuck behind the queue for fuel pulls out and passes it down the middle of the road.
+   * Returns true if they do.
+   */
+  private overtake(vehicle: Vehicle, ux: number): boolean {
+    const { queueX, entryX } = CAR_PARK.forecourt;
+    const onNearLane = Math.abs(vehicle.y - NEAR_LANE) < 0.3 && ux > 0.9;
+    if (vehicle.fuel || !onNearLane || vehicle.x > queueX) return false;
+    if (vehicle.waited < OUTSIDE.overtakeAfter) return false;
+    vehicle.legs.unshift(
+      { to: { x: vehicle.x + 2.5, y: MIDDLE_LANE }, speed: OUTSIDE.laneSpeed },
+      { to: { x: entryX + 4, y: MIDDLE_LANE }, speed: OUTSIDE.laneSpeed },
+      { to: { x: entryX + 7, y: NEAR_LANE }, speed: OUTSIDE.laneSpeed },
+    );
+    // Until they are clear of the car in front.
+    Object.assign(vehicle, { pushing: 1, waited: 0 });
+    return true;
+  }
+
+  /** The vehicle, or somebody on foot, close in front: null if the way is clear. */
+  private blockerOf(
+    self: Vehicle,
+    ux: number,
+    uy: number,
+    moving: readonly Vehicle[],
+  ): Vehicle | 'person' | null {
     const isAhead = (other: Point, gap: number, width: number): boolean => {
       const rx = other.x - self.x;
       const ry = other.y - self.y;
       const ahead = rx * ux + ry * uy;
       return ahead > 0 && ahead < gap && Math.abs(rx * uy - ry * ux) < width;
     };
-    const vehicleAhead = moving.some((other) => {
+    const vehicleAhead = moving.find((other) => {
       const gap = (VEHICLE_LENGTH[self.kind] + VEHICLE_LENGTH[other.kind]) / 2 + OUTSIDE.gap;
       if (other === self || !isAhead(other, gap, 1.7)) return false;
       if (other.stopped) return true;
@@ -752,14 +826,13 @@ export class CarPark {
       // If two face each other, the one that has been around longer goes first.
       return !towardsMe || other.id < self.id;
     });
+    if (vehicleAhead) return vehicleAhead;
     // Parking is slow enough to steer round people.
-    if (self.legs[0].speed === OUTSIDE.parkingSpeed) return vehicleAhead;
-    return (
-      vehicleAhead ||
-      this.walkers.some(({ position }) =>
-        isAhead(position, VEHICLE_LENGTH[self.kind] / 2 + OUTSIDE.yieldGap, 1.2),
-      )
+    if (self.legs[0].speed === OUTSIDE.parkingSpeed) return null;
+    const person = this.walkers.some(({ position }) =>
+      isAhead(position, VEHICLE_LENGTH[self.kind] / 2 + OUTSIDE.yieldGap, 1.2),
     );
+    return person ? 'person' : null;
   }
 
   private policeDriveOff(car: Vehicle): void {
@@ -832,6 +905,7 @@ export class CarPark {
       aboard: 0,
       held: 0,
       searching: null,
+      fuel: false,
     };
   }
 
@@ -845,6 +919,7 @@ export class CarPark {
       profile,
       isThief: false,
       isOfficer: false,
+      isMotorist: false,
       position: { ...from },
       load,
       speed: this.paceOf(profile),
