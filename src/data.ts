@@ -1,5 +1,13 @@
-import { Category, CustomerProfile, Season, VehicleKind, Weather, StoreEvent } from './sim/types';
-import type { CatalogItem, Effects, ProfileSpec, SimConfig } from './sim/types';
+import {
+  Category,
+  CustomerProfile,
+  Mobility,
+  Season,
+  VehicleKind,
+  Weather,
+  StoreEvent,
+} from './sim/types';
+import type { CatalogItem, Effects, MobilitySpec, ProfileSpec, SimConfig } from './sim/types';
 
 /** Edge length of a tile in flat floor artwork, before it is projected. */
 export const TILE_SIZE = 32;
@@ -80,6 +88,8 @@ export const TIMING = {
   forgottenScanHelp: [10, 22],
   ageCheckHelp: [8, 16],
   suspicionHelp: [90, 180],
+  /** Staff lean in to scan and bag for somebody who cannot reach. */
+  reachHelp: [25, 50],
   /** With no guardians on shift, a manager eventually comes over. */
   noGuardianDelay: 120,
 } as const;
@@ -346,6 +356,8 @@ export const ANGER = {
   perSecondQueuing: 0.5,
   perSecondStuck: 1,
   soldOut: 40,
+  /** A self-checkout they cannot reach or fit into. */
+  shutOut: 80,
   /** For each second stuck in traffic or waiting for a parking space. */
   perSecondInTraffic: 0.3,
   wronglySuspected: 250,
@@ -354,6 +366,20 @@ export const ANGER = {
   /** Chance that the member of staff then has to walk away for a while, and for how long. */
   staffUpset: 0.2,
   coolOff: [120, 240],
+} as const;
+
+/**
+ * How customers feel, from 0 (furious) to 100. Everybody arrives in their own mood, which falls as
+ * irritation builds towards the point at which they snap. Illustrative figures.
+ */
+export const MOOD = {
+  start: [55, 90],
+  /** Lifts from a member of staff showing them the way, and from reaching a till quickly. */
+  shownTheWay: 10,
+  quickService: 8,
+  quickWithin: 30,
+  /** Anybody who leaves below this, loses their temper or is wrongly accused does not come back. */
+  wontReturnBelow: 25,
 } as const;
 
 /** Cars and people in front of the store. Speeds in tiles per second. */
@@ -491,6 +517,53 @@ export const PROFILES: Readonly<Record<CustomerProfile, ProfileSpec>> = {
     speed: [1.1, 1.6],
     dwellPerItem: [8, 25],
     selfCheckoutReluctance: 20,
+  },
+};
+
+/**
+ * How people get round, and how self-checkouts treat them. Shares and chances are illustrative
+ * guesses: machines are built for somebody standing, with both hands free.
+ */
+export const MOBILITY: Readonly<Record<Mobility, MobilitySpec>> = {
+  [Mobility.OnFoot]: {
+    weight: 0.89,
+    pace: 1,
+    reluctance: 0,
+    struggles: 0,
+    givesUp: 0,
+    selfScan: 1,
+  },
+  [Mobility.Wheelchair]: {
+    weight: 0.025,
+    pace: 0.75,
+    reluctance: 90,
+    struggles: 0.7,
+    givesUp: 0.45,
+    selfScan: 1.6,
+  },
+  [Mobility.PushedWheelchair]: {
+    weight: 0.015,
+    pace: 0.8,
+    reluctance: 60,
+    struggles: 0.4,
+    givesUp: 0.5,
+    selfScan: 1.3,
+  },
+  [Mobility.Pushchair]: {
+    weight: 0.05,
+    pace: 0.9,
+    reluctance: 30,
+    struggles: 0.35,
+    givesUp: 0.35,
+    selfScan: 1.4,
+  },
+  [Mobility.Scooter]: {
+    weight: 0.02,
+    pace: 0.85,
+    reluctance: 120,
+    struggles: 0.85,
+    givesUp: 0.6,
+    selfScan: 1.7,
   },
 };
 

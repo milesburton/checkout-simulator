@@ -1,5 +1,5 @@
 import type { Customer } from './Customer';
-import { HelpReason } from './types';
+import { HelpReason, Mobility } from './types';
 
 export interface Thought {
   text: string;
@@ -18,6 +18,24 @@ const THOUGHTS: Readonly<Record<HelpReason, readonly [patient: string, annoyed: 
   ],
   [HelpReason.Suspicion]: ['But I have paid for everything!', 'Everyone is staring at me'],
   [HelpReason.ForgottenScan]: ['Did that one scan?', 'Can somebody fix this till?'],
+  [HelpReason.Reach]: ['I can’t reach the scanner', 'Who designed these things?'],
+};
+
+/** A word for a mood from 0 to 100. */
+export function moodWord(mood: number): string {
+  if (mood >= 70) return 'Happy';
+  if (mood >= 45) return 'Content';
+  if (mood >= 25) return 'Fed up';
+  return 'Furious';
+}
+
+/** How the incident feed describes somebody, by how they get about. */
+export const MOBILITY_NAMES: Readonly<Record<Mobility, string>> = {
+  [Mobility.OnFoot]: 'A shopper',
+  [Mobility.Wheelchair]: 'A wheelchair user',
+  [Mobility.PushedWheelchair]: 'A wheelchair user and their carer',
+  [Mobility.Pushchair]: 'A parent with a pushchair',
+  [Mobility.Scooter]: 'Somebody on a mobility scooter',
 };
 
 /** What a customer at a locked self-checkout is thinking. */

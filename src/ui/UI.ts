@@ -9,7 +9,7 @@ import {
 } from '../data';
 import type { Checkout } from '../sim/Checkout';
 import type { Store } from '../sim/Store';
-import { grievance, thoughtFor } from '../sim/thoughts';
+import { grievance, moodWord, thoughtFor } from '../sim/thoughts';
 import { conditionsFor } from '../sim/conditions';
 import {
   CashierState,
@@ -51,6 +51,10 @@ function clockText(seconds: number): string {
 }
 
 /** Writes only when the text changed, so per-frame updates do not trigger needless layout. */
+function moodText(mood: number | null): string {
+  return mood === null ? '–' : `${Math.round(mood)} (${moodWord(mood).toLowerCase()})`;
+}
+
 function setText(target: Element, text: string): void {
   if (target.textContent !== text) target.textContent = text;
 }
@@ -141,6 +145,12 @@ export class UI {
     courierWait: element('stat-courier-wait', HTMLElement),
     commission: element('stat-commission', HTMLElement),
     rows: element('stat-rows', HTMLElement),
+    moodNow: element('stat-mood-now', HTMLElement),
+    moodLeaving: element('stat-mood-leaving', HTMLElement),
+    wontReturn: element('stat-wont-return', HTMLElement),
+    accessCustomers: element('stat-access-customers', HTMLElement),
+    accessGaveUp: element('stat-access-gave-up', HTMLElement),
+    accessHelped: element('stat-access-helped', HTMLElement),
     stormedOut: element('stat-stormed-out', HTMLElement),
     staffUpset: element('stat-staff-upset', HTMLElement),
   };
@@ -465,6 +475,15 @@ export class UI {
     setText(this.stats.courierWait, duration(deliveries.avgWaitSeconds));
     setText(this.stats.commission, pounds.format(stats.totalCommission));
     setText(this.stats.rows, String(tempers.rows));
+    const { mood, access } = stats;
+    setText(this.stats.moodNow, moodText(mood.inStore));
+    setText(this.stats.moodLeaving, moodText(mood.leaving));
+    const left = stats.customersServed + stats.customersAbandoned;
+    const share = left === 0 ? '' : ` (${Math.round((100 * mood.wontReturn) / left)}%)`;
+    setText(this.stats.wontReturn, `${mood.wontReturn}${share}`);
+    setText(this.stats.accessCustomers, String(access.customers));
+    setText(this.stats.accessGaveUp, String(access.gaveUp));
+    setText(this.stats.accessHelped, String(access.helped));
     setText(this.stats.stormedOut, String(tempers.stormedOut));
     setText(this.stats.staffUpset, String(tempers.staffUpset));
     this.renderLaneRow(CheckoutKind.Self, stats.lanes[CheckoutKind.Self]);
