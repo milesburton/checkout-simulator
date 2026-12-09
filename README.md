@@ -1,5 +1,14 @@
 # Checkout Simulator
 
+[![CI](https://github.com/milesburton/checkout-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/milesburton/checkout-simulator/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/endpoint?url=https%3A%2F%2Fmilesburton.com%2Fcheckout-simulator%2Fbadges%2Ftests.json)](#development)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fmilesburton.com%2Fcheckout-simulator%2Fbadges%2Fcoverage.json)](#development)
+[![Live site](https://img.shields.io/website?url=https%3A%2F%2Fmilesburton.com%2Fcheckout-simulator%2F&label=live%20site)](https://milesburton.com/checkout-simulator/)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
+![Node](https://img.shields.io/badge/node-%E2%89%A522.12-5fa04e?logo=nodedotjs&logoColor=white)
+![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen)
+![Vibe coded](https://img.shields.io/badge/vibe%20coded-Claude%20Code-d97757)
+
 A browser simulation that shows how self-service checkouts affect a supermarket's revenue and
 customer satisfaction.
 
@@ -21,8 +30,16 @@ customer mood and how many customers would not come back.
   bagging errors, missed scans, staff assistance and an optional receipt barrier.
 - **Customers:** different shopping missions, basket sizes, patience and pace. About one in nine uses
   a wheelchair, mobility scooter or pushchair, and many of them cannot use a self-checkout unaided.
-- **Satisfaction:** every customer has a mood from 0 to 100 that falls as they wait and rises when
-  served well. Customers who leave unhappy are counted as lost.
+- **Queue decisions:** customers judge a queue by what they can see, as real shoppers do. Quick-trip
+  shoppers turn round at the door if the queues look long, others walk away rather than join, and
+  people in a queue that has stalled give up or move to a quicker one. The more they have picked up,
+  the longer they will wait.
+- **Abandoned shopping:** anybody who walks out leaves their basket or trolley behind. Staff stop what
+  they are doing to gather these go-backs, put the shopping back on the shelves and throw away chilled
+  and frozen food.
+- **Satisfaction and return business:** every customer has a mood from 0 to 100 that falls as they
+  wait and rises when served well. Customers who leave unhappy, or walk out, are counted as lost, along
+  with a year of their spending.
 - **Operations:** shelf stock, restocking, deliveries, staff breaks, theft and security.
 - **Surroundings:** a shared road, car park, buses, taxis and a petrol station.
 - **Conditions:** weather, Christmas trading, panic buying and a fuel crisis, with optional purchase
@@ -40,16 +57,20 @@ customer mood and how many customers would not come back.
 
 Averages of 8 one-hour runs at 10 customers a minute:
 
-| Checkouts                      | Average queue | Net profit | Would not come back |
-| ------------------------------ | ------------- | ---------- | ------------------- |
-| All manned                     | 22 s          | £3,552     | 0.7%                |
-| Half self-service, 3 guardians | 69 s          | £3,411     | 8.5%                |
-| Half self-service, 1 guardian  | 145 s         | £3,045     | 21%                 |
-| All self-service, 3 guardians  | 258 s         | £1,894     | 42%                 |
+| Checkouts                      | Average queue | Net profit | Walked out | Sales lost to walk-outs | Would not come back |
+| ------------------------------ | ------------- | ---------- | ---------- | ----------------------- | ------------------- |
+| All manned                     | 18 s          | £3,341     | 0          | £10                     | 0.5%                |
+| Half self-service, 3 guardians | 53 s          | £3,337     | 9          | £98                     | 6.1%                |
+| Half self-service, 1 guardian  | 100 s         | £2,805     | 77         | £702                    | 18%                 |
+| All self-service, 3 guardians  | 108 s         | £2,006     | 168        | £2,145                  | 28%                 |
 
-Wages, margins, error rates and behaviour are illustrative assumptions, not retailer data. They are
-all in [`src/data.ts`](src/data.ts); replace them with your own figures before drawing conclusions.
-Rent, energy and installation costs are not included.
+Queues look shorter in self-service stores than they would otherwise, because many customers leave
+rather than wait. The customers who will not come back after one hour of all-self-service trading
+would have spent about £144,000 over the next year, against £1,500 with manned tills.
+
+Wages, margins, error rates, behaviour and how often customers return are illustrative assumptions,
+not retailer data. They are all in [`src/data.ts`](src/data.ts); replace them with your own figures
+before drawing conclusions. Rent, energy and installation costs are not included.
 
 ## Getting started
 
