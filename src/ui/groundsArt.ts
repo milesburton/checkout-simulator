@@ -227,7 +227,7 @@ function drawPuddles(ctx: Ctx): void {
 export function outdoorFixtures(
   season: Season,
 ): { x: number; y: number; draw: (ctx: Ctx) => void }[] {
-  const { trolleyReturns, rows, bayDepth, busStop, road } = CAR_PARK;
+  const { trolleyReturns, rows, bayDepth, busShelter } = CAR_PARK;
   const trolleyReturn = new Sprite(170, 110, 110, 24, (ctx) => drawTrolleyReturn(ctx, 0, 0));
   const fixtures = trolleyReturns.flatMap((column) =>
     rows.map((row) => {
@@ -242,7 +242,7 @@ export function outdoorFixtures(
       };
     }),
   );
-  const stop = { x: busStop.x - 2, y: road.top - 3.1 };
+  const stop = busShelter;
   fixtures.push({ ...stop, draw: (ctx) => drawBusShelter(ctx, stop.x, stop.y) });
   if (season === Season.Christmas) {
     const tree = { x: 27.5, y: MAP_HEIGHT + 1.3 };

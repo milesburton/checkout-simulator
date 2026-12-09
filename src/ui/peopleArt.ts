@@ -30,6 +30,25 @@ export enum Carrying {
   Mop,
 }
 
+/** What somebody's hands are doing while they stand or sit in one place. */
+export enum Action {
+  /** Shifting from foot to foot. */
+  Waiting,
+  /** Taking things off a shelf, or putting them on it. */
+  Reaching,
+  /** Passing shopping over a scanner. */
+  Scanning,
+  /** Pressing buttons or holding out a card. */
+  Tapping,
+  Wiping,
+  Talking,
+  Arguing,
+  Phone,
+  Radio,
+  Writing,
+  Eating,
+}
+
 export interface Pose {
   /** Where they stand, in tiles. */
   x: number;
@@ -59,6 +78,9 @@ export interface Look {
   umbrella?: string;
   /** Busy with their hands while standing still. */
   working?: boolean;
+  action?: Action;
+  /** Seconds of animation, for moving their hands. */
+  time?: number;
 }
 
 const PUSHED: ReadonlySet<Carrying> = new Set([
@@ -84,9 +106,15 @@ export function drawPerson(ctx: Ctx, pose: Pose, look: Look): void {
   });
   /** Sitting lowers everything above the knees. */
   const drop = look.seated ? 6 : 0;
+  const still = !pose.walking;
+  // Out of step with each other, so that a queue does not move as one.
+  const beat = (look.time ?? 0) + noise(look.id, 21) * 40;
+  const lean = still && !look.seated ? Math.sin(beat * 1.1) * 0.025 : 0;
+  const breath = still ? Math.sin(beat * 2.2) * 0.35 : Math.abs(Math.sin(pose.stride)) * 1.1;
   const joint = (forward: number, side: number, z: number): Point => {
-    const point = floor(forward, side);
-    return project(point.x, point.y, z > 10 ? z - drop : z);
+    const upper = z > 10;
+    const point = floor(forward, side + (upper ? lean : 0));
+    return project(point.x, point.y, upper ? z - drop + breath : z);
   };
   const { id } = look;
   const skin = pick(SKIN, noise(id, 1));
@@ -124,16 +152,26 @@ export function drawPerson(ctx: Ctx, pose: Pose, look: Look): void {
 
   const drawArm = (side: number): void => {
     const shoulder = joint(0, side * 0.2, 28);
-    const hand = pushing
-      ? joint(0.3, side * 0.14, 20)
-      : joint(0.06 - swing * side * 0.16, side * 0.25, 17.5);
+    const busy = still && look.action !== undefined ? handAt(look.action, side, beat) : null;
+    let hand = joint(0.06 - swing * side * 0.16, side * 0.25, 17.5);
+    let elbow = joint(0.02 - swing * side * 0.05, side * 0.25, 22.5);
+    if (pushing) {
+      hand = joint(0.3, side * 0.14, 20);
+      elbow = joint(0.12, side * 0.21, 22);
+    }
+    // One hand stays on the trolley, or holds the basket.
+    if (busy && (side === -1 || look.carrying === Carrying.Nothing)) {
+      hand = joint(busy.forward, busy.side, busy.z);
+      elbow = joint(busy.forward * 0.45, side * 0.24, (busy.z + 24) / 2 - 1.5);
+    }
     line(
       ctx,
-      [shoulder.x, shoulder.y, hand.x, hand.y],
+      [shoulder.x, shoulder.y, elbow.x, elbow.y, hand.x, hand.y],
       shade(look.top, side === farSide ? 0.7 : 0.88),
       3.8,
     );
     circle(ctx, hand.x, hand.y, 1.8, skin);
+    if (busy && side === -1 && look.action !== undefined) drawInHand(ctx, hand, look, beat);
   };
   const drawBackpack = (): void => {
     if (!look.backpack) return;
@@ -149,6 +187,94 @@ export function drawPerson(ctx: Ctx, pose: Pose, look: Look): void {
   if (look.umbrella) drawUmbrella(ctx, joint(0.05, 0, 50), look.umbrella);
 
   if (carriedInFront) drawCarried();
+}
+
+interface Hand {
+  forward: number;
+  side: number;
+  z: number;
+}
+
+/** Where a hand is at a given moment, or null to let it hang. The left one (-1) does most of the work. */
+function handAt(action: Action, side: number, beat: number): Hand | null {
+  const wave = (speed: number, offset = 0): number => Math.sin(beat * speed + offset);
+  const leads = side === -1;
+  switch (action) {
+    case Action.Waiting:
+      return null;
+    case Action.Reaching: {
+      // The hands take turns, out to the shelf and back.
+      const out = (wave(2.6, leads ? 0 : Math.PI) + 1) / 2;
+      return { forward: 0.14 + out * 0.34, side: side * 0.14, z: 19 + out * 9 };
+    }
+    case Action.Scanning:
+      return leads
+        ? { forward: 0.36, side: wave(3.2) * 0.26, z: 21 + Math.abs(wave(3.2)) * 2 }
+        : { forward: 0.28, side: 0.16, z: 20 };
+    case Action.Tapping:
+      return leads ? { forward: 0.34 + Math.max(0, wave(6)) * 0.09, side: -0.06, z: 26 } : null;
+    case Action.Wiping:
+      return leads
+        ? { forward: 0.36 + wave(5) * 0.1, side: wave(5, Math.PI / 2) * 0.18, z: 19 }
+        : { forward: 0.16, side: 0.2, z: 18 };
+    case Action.Talking:
+      return {
+        forward: 0.22 + wave(3, side) * 0.06,
+        side: side * (0.22 + Math.max(0, wave(1.7, side)) * 0.1),
+        z: 21 + Math.max(0, wave(2.4, side * 2)) * 6,
+      };
+    case Action.Arguing:
+      return { forward: 0.2, side: side * 0.3, z: 29 + wave(9, side * 1.4) * 7 };
+    case Action.Phone:
+      return leads ? { forward: 0.26, side: -0.05, z: 26 + wave(1.3) * 0.5 } : null;
+    case Action.Radio:
+      return leads ? { forward: 0.15, side: -0.12, z: 31 + wave(1.6) * 0.6 } : null;
+    case Action.Writing:
+      return leads
+        ? { forward: 0.28, side: 0.02 + wave(8) * 0.035, z: 24 }
+        : { forward: 0.25, side: 0.07, z: 22 };
+    case Action.Eating: {
+      // From the plate up to the mouth, and a pause at each end.
+      const up = Math.min(1, Math.max(0, wave(1.5) * 0.9 + 0.4));
+      return leads
+        ? { forward: 0.42 - up * 0.26, side: -0.1 + up * 0.08, z: 22 + up * 10 }
+        : { forward: 0.34, side: 0.14, z: 21.5 };
+    }
+  }
+}
+
+function drawInHand(ctx: Ctx, { x, y }: Point, { action, id }: Look, beat: number): void {
+  switch (action) {
+    case Action.Reaching:
+    case Action.Scanning: {
+      // Something different each time.
+      const item = pick(GROCERIES, noise(id, Math.floor(beat / 1.96), 23));
+      rect(ctx, x - 2.4, y - 6, 4.8, 6, item, 0.8);
+      rect(ctx, x - 1.5, y - 4.6, 3, 1.8, 'rgba(255, 255, 255, 0.65)');
+      break;
+    }
+    case Action.Wiping:
+      ellipse(ctx, x, y + 1.2, 4.2, 2, '#7fc4e8');
+      break;
+    case Action.Phone:
+      rect(ctx, x - 1.5, y - 4.6, 3, 5, '#15181b', 0.7);
+      rect(ctx, x - 1, y - 4, 2, 3.6, '#a9dcff');
+      break;
+    case Action.Radio:
+      rect(ctx, x - 1.4, y - 4, 2.8, 5, '#15181b', 0.6);
+      line(ctx, [x + 0.8, y - 4, x + 0.8, y - 8], '#15181b', 0.9);
+      break;
+    case Action.Writing:
+      rect(ctx, x - 3.4, y - 0.6, 5.4, 4, '#f7f5ea', 0.5);
+      line(ctx, [x, y, x + 2, y - 4], '#1f4fb0', 1);
+      break;
+    case Action.Eating:
+      line(ctx, [x, y, x - 0.6, y - 4], '#c9d0d4', 1);
+      circle(ctx, x - 0.6, y - 4.4, 1.2, '#c9803a');
+      break;
+    default:
+      break;
+  }
 }
 
 type Joint = (forward: number, side: number, z: number) => Point;

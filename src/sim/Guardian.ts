@@ -7,7 +7,7 @@ import type { Checkout, HelpRequest } from './Checkout';
 import type { Courier, Errand } from './Courier';
 import type { Customer } from './Customer';
 import type { RestockRun } from './RestockRun';
-import { GuardianState, HelpReason } from './types';
+import { GuardianJob, GuardianState, HelpReason } from './types';
 import type { Point, SimEvents } from './types';
 
 /** The parts of the store a guardian can see and act on. */
@@ -24,6 +24,12 @@ export interface GuardianWorld {
   /** Whether somebody else is there to look after the machines. */
   canWalkAway(guardian: Guardian): boolean;
   readonly hasSecurity: boolean;
+  /** A self-checkout that nobody is using, if there is one. */
+  findFreeMachine(rng: Rng): Checkout | null;
+  /** Somebody browsing who would be glad of help. */
+  findShopper(rng: Rng): Customer | null;
+  /** Calls the police to a suspect if need be. Security then keeps them at the machine. */
+  callPoliceTo(request: HelpRequest): boolean;
   /** A restocking trip for a guardian, in stores with no cashiers to do it. */
   claimGuardianRestock(): RestockRun | null;
 }
@@ -36,6 +42,11 @@ export class Guardian {
   interventions = 0;
   run: RestockRun | null = null;
   courier: Courier | null = null;
+  job = GuardianJob.Walking;
+  /** What they are looking at while they do it. */
+  focus: Point | null = null;
+
+  private shopper: Customer | null = null;
 
   private path: Point[] = [];
   private timer = 0;
@@ -93,7 +104,10 @@ export class Guardian {
     switch (this.state) {
       case GuardianState.Patrolling:
         this.timer -= dt;
-        if (this.timer <= 0) this.patrol(world.map);
+        if (this.timer <= 0) {
+          this.shopper?.shownTheWay();
+          this.findJob(world);
+        }
         break;
       case GuardianState.Responding:
         if (!this.request) break;
@@ -167,7 +181,10 @@ export class Guardian {
   }
 
   private finishAssisting(world: GuardianWorld): void {
-    this.request?.checkout.resolveHelp(this.request.duration + this.rowSeconds);
+    const { request } = this;
+    if (request && !world.callPoliceTo(request)) {
+      request.checkout.resolveHelp(request.duration + this.rowSeconds);
+    }
     this.request = null;
     this.interventions++;
     const walksAway = this.upset && world.canWalkAway(this);
@@ -184,13 +201,38 @@ export class Guardian {
     this.timer = randomRange(this.rng, ...TIMING.guardianPause);
   }
 
-  private patrol(map: TileMap): void {
-    // Mostly the checkout area, with the occasional walk along the back of the queues.
-    const target =
-      this.rng() < 0.8
-        ? randomChoice(this.rng, map.posts)
-        : { x: randomInt(this.rng, 2, SHOP_WIDTH - 3), y: LAYOUT.stagingY };
+  /** Nobody stands about: there is always a machine to clean, a shelf to tidy or somebody to help. */
+  private findJob(world: GuardianWorld): void {
+    const { map } = world;
+    this.shopper = null;
+    this.focus = null;
+    const roll = this.rng();
+    const machine = roll < 0.45 ? world.findFreeMachine(this.rng) : null;
+    const shopper = roll >= 0.45 && roll < 0.75 ? world.findShopper(this.rng) : null;
+    let target: Point;
+    if (machine) {
+      this.job = GuardianJob.Cleaning;
+      this.focus = machine.spot.machine;
+      target = machine.spot.assist;
+    } else if (shopper) {
+      this.job = GuardianJob.Helping;
+      this.shopper = shopper;
+      this.focus = shopper.position;
+      target = map.besidePoint(shopper.position);
+    } else if (roll < 0.9) {
+      const shelf = randomChoice(this.rng, map.shelves);
+      this.job = GuardianJob.Tidying;
+      this.focus = shelf;
+      target = map.besideShelf(shelf)[0];
+    } else {
+      this.job = GuardianJob.Walking;
+      target =
+        this.rng() < 0.6
+          ? randomChoice(this.rng, map.posts)
+          : { x: randomInt(this.rng, 2, SHOP_WIDTH - 3), y: LAYOUT.stagingY };
+    }
     this.path = map.findPath(this.position, target) ?? [];
-    this.timer = randomRange(this.rng, ...TIMING.guardianPause);
+    const [min, max] = this.job === GuardianJob.Walking ? TIMING.guardianPause : TIMING.guardianJob;
+    this.timer = randomRange(this.rng, min, max);
   }
 }

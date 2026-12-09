@@ -33,7 +33,7 @@ export const LAYOUT = {
     { x: 11, left: Category.Bakery, right: Category.Grocery },
     { x: 15, left: Category.Grocery, right: Category.Grocery },
     { x: 19, left: Category.Grocery, right: Category.Snacks },
-    { x: 23, left: Category.Snacks, right: Category.Household },
+    { x: 23, left: Category.Snacks, right: Category.ToiletRoll },
     { x: 27, left: Category.Household, right: Category.Frozen },
     { x: 31, left: Category.Frozen, right: Category.Frozen },
     { x: 35, left: Category.Frozen, right: Category.Alcohol },
@@ -145,6 +145,7 @@ export const CATEGORY_COLOURS: Readonly<Record<Category, string>> = {
   [Category.Grocery]: '#d9534f',
   [Category.Frozen]: '#8fd3ee',
   [Category.Household]: '#b59be0',
+  [Category.ToiletRoll]: '#f3f0f7',
   [Category.Snacks]: '#f6cf45',
   [Category.Alcohol]: '#8e2f4f',
 };
@@ -215,6 +216,13 @@ export class TileMap {
     map.posts.push(...(selfCheckouts > 0 ? lobby.slice(0, 2) : lobby));
     for (const post of map.posts) map.set(post.x, post.y, TileType.GuardianPost);
     return map;
+  }
+
+  /** Somewhere to stand next to a person. */
+  besidePoint({ x, y }: Point): Point {
+    const here = { x: Math.round(x), y: Math.round(y) };
+    const sides = SIDES.map((side) => ({ x: here.x + side.x, y: here.y + side.y }));
+    return sides.find((each) => this.isWalkable(each.x, each.y)) ?? here;
   }
 
   private buildShell(): void {

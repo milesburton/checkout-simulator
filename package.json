@@ -1,5 +1,5 @@
 {
-  "name": "checkout-shift",
+  "name": "checkout-simulator",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -14,11 +14,15 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^24.0.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.14.0",
     "eslint-config-prettier": "^10.1.8",
     "prettier": "^3.9.10",

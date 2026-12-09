@@ -15,17 +15,18 @@ const TINTS: Partial<Record<Weather, string>> = {
 
 /**
  * Falling rain or snow and a change of light, in screen pixels. Leaves out the store, which has a
- * roof even though it is not drawn. `time` is in seconds and stands still while paused.
+ * roof even though it is not drawn. `strength` is from 0 to 1. `time` is in seconds and stands still while paused.
  */
 export function drawWeather(
   ctx: Ctx,
   weather: Weather,
+  strength: number,
   camera: Camera,
   viewport: Viewport,
   time: number,
 ): void {
   const tint = TINTS[weather];
-  if (!tint) return;
+  if (!tint || strength === 0) return;
   const { width, height } = viewport;
   ctx.save();
   ctx.beginPath();
@@ -44,10 +45,11 @@ export function drawWeather(
   });
   ctx.closePath();
   ctx.clip('evenodd');
+  ctx.globalAlpha = strength;
   rect(ctx, 0, 0, width, height, tint);
 
   const wrap = (value: number, size: number): number => ((value % size) + size) % size;
-  const count = Math.round((width * height) / 3200);
+  const count = Math.round((width * height * strength) / 3200);
   for (let i = 0; i < count; i++) {
     const depth = 0.5 + noise(i, 3) * 0.5;
     if (weather === Weather.Rain) {

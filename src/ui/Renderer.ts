@@ -1,4 +1,5 @@
 import { MAP_HEIGHT, SHOP_WIDTH, STEP_SECONDS, STOCK, TILE_SIZE } from '../data';
+import { VEHICLE_LENGTH } from '../sim/CarPark';
 import type { Vehicle, Walker } from '../sim/CarPark';
 import type { Cashier } from '../sim/Cashier';
 import type { Checkout } from '../sim/Checkout';
@@ -13,13 +14,16 @@ import type { Thief } from '../sim/Thief';
 import { courierThought, grievance, thoughtFor } from '../sim/thoughts';
 import type { Thought } from '../sim/thoughts';
 import {
-  CashierState,
   Category,
   CheckoutKind,
   CheckoutPhase,
   CustomerProfile,
   CustomerState,
+  CashierState,
+  GuardianJob,
   GuardianState,
+  HelpReason,
+  PoliceState,
   PalletLoad,
   Season,
   SecurityState,
@@ -40,6 +44,7 @@ import { box, onFront, onSide, onTop, polygon } from './iso';
 import { FONT, circle, ellipse, line, noise, pick, rect } from './paint';
 import type { Ctx } from './paint';
 import {
+  Action,
   Carrying,
   GROCERIES,
   PERSON_HEIGHT,
@@ -144,6 +149,31 @@ function facingTile(map: TileMap, customer: Customer): Point | null {
   );
 }
 
+/** What a customer's hands are doing, if they have stopped. */
+function customerAction({ id, state, rowing, abandoned }: Customer): Action {
+  if (rowing > 0) return Action.Arguing;
+  switch (state) {
+    case CustomerState.Browsing:
+      return Action.Reaching;
+    case CustomerState.Scanning:
+      return Action.Scanning;
+    case CustomerState.Paying:
+    case CustomerState.AtGate:
+      return Action.Tapping;
+    case CustomerState.AwaitingHelp:
+      return Action.Talking;
+    default:
+      return abandoned || noise(id, 31) < 0.35 ? Action.Waiting : Action.Phone;
+  }
+}
+
+const GUARDIAN_ACTIONS: Readonly<Record<GuardianJob, Action>> = {
+  [GuardianJob.Walking]: Action.Radio,
+  [GuardianJob.Cleaning]: Action.Wiping,
+  [GuardianJob.Helping]: Action.Talking,
+  [GuardianJob.Tidying]: Action.Reaching,
+};
+
 /** How full the shelves that match are, 0 to 1. */
 function stockOf(map: TileMap, matches: (shelf: Tile) => boolean): number {
   const shelves = map.shelves.filter(matches);
@@ -217,15 +247,10 @@ export class Renderer {
   /** Extra headwear for staff at Christmas. */
   private staffHat: Pick<Look, 'headwear' | 'santa'> = {};
 
-  private readonly backdrop: Ctx;
-  private backdropKey = '';
-  private backdropMap: TileMap | null = null;
+  /** The surroundings, in the current weather and in whatever it is replacing. */
+  private readonly backdrops = new Map<Weather, { ctx: Ctx; key: string; map: TileMap }>();
 
-  constructor(private readonly ctx: Ctx) {
-    const backdrop = document.createElement('canvas').getContext('2d');
-    if (!backdrop) throw new Error('Canvas 2D is not available');
-    this.backdrop = backdrop;
-  }
+  constructor(private readonly ctx: Ctx) {}
 
   /**
    * `time` is in seconds. It drives the weather and the lights, and stops while paused. `speed` is
@@ -260,21 +285,32 @@ export class Renderer {
     // The surroundings only change when the camera does, so they are kept between frames.
     const { canvas } = ctx;
     const key = [camera.x, camera.y, camera.zoom, canvas.width, canvas.height].join();
-    if (this.backdropKey !== key || this.backdropMap !== map) {
-      this.backdropKey = key;
-      this.backdropMap = map;
-      const target = this.backdrop;
+    const { weather } = store;
+    const backdropIn = (kind: Weather): HTMLCanvasElement => {
+      const kept = this.backdrops.get(kind);
+      if (kept?.key === key && kept.map === map) return kept.ctx.canvas;
+      const target = kept?.ctx ?? document.createElement('canvas').getContext('2d');
+      if (!target) throw new Error('Canvas 2D is not available');
+      this.backdrops.set(kind, { ctx: target, key, map });
       target.canvas.width = canvas.width;
       target.canvas.height = canvas.height;
       lookThroughCamera(target);
-      drawGrounds(target, view, store.config.weather);
+      drawGrounds(target, view, kind);
       onTop(target, 0, 0, 0, () =>
         target.drawImage(floor, 0, 0, map.width * TILE_SIZE, map.height * TILE_SIZE),
       );
       drawBackWalls(target, map);
+      return target.canvas;
+    };
+    for (const kind of this.backdrops.keys()) {
+      const isNeeded = kind === weather.now || (kind === weather.before && weather.ground < 1);
+      if (!isNeeded) this.backdrops.delete(kind);
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(this.backdrop.canvas, 0, 0);
+    if (weather.ground < 1) ctx.drawImage(backdropIn(weather.before), 0, 0);
+    ctx.globalAlpha = weather.ground;
+    ctx.drawImage(backdropIn(weather.now), 0, 0);
+    ctx.globalAlpha = 1;
     lookThroughCamera(ctx);
 
     this.staffHat = store.config.season === Season.Christmas ? SANTA : {};
@@ -323,7 +359,10 @@ export class Renderer {
     for (const part of outside) if (!part.behindGlass) part.draw();
 
     ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-    drawWeather(ctx, store.config.weather, camera, viewport, time);
+    if (weather.sky < 1) {
+      drawWeather(ctx, weather.before, 1 - weather.sky, camera, viewport, time);
+    }
+    drawWeather(ctx, weather.now, weather.sky, camera, viewport, time);
     lookThroughCamera(ctx);
     this.drawSigns(store);
     this.drawThoughts(store);
@@ -405,7 +444,15 @@ export class Renderer {
     const top = PROFILE_COLOURS[customer.profile];
     return {
       depth: spot.x + spot.y,
-      draw: () => drawPerson(this.ctx, pose, { id: customer.id, top, carrying, items }),
+      draw: () =>
+        drawPerson(this.ctx, pose, {
+          id: customer.id,
+          top,
+          carrying,
+          items,
+          action: customerAction(customer),
+          time: this.time,
+        }),
     };
   }
 
@@ -414,10 +461,22 @@ export class Renderer {
     let facing: Point | null = run?.filling ?? null;
     if (request && state === GuardianState.Assisting) facing = request.checkout.spot.stand;
     if (state === GuardianState.HandingOver) facing = guardian.courier?.position ?? null;
+    let action = Action.Talking;
+    if (state === GuardianState.Patrolling) {
+      facing = guardian.focus;
+      action = GUARDIAN_ACTIONS[guardian.job];
+    }
+    if (state === GuardianState.Assisting) {
+      const isDispute = request?.reason === HelpReason.Suspicion;
+      action = isDispute ? Action.Talking : Action.Tapping;
+    }
+    if (run) action = Action.Reaching;
+    if (state === GuardianState.CoolingOff) action = Action.Eating;
     return this.personPart(guardian, facing, {
       ...this.staffHat,
       seated: state === GuardianState.CoolingOff && guardian.isSettled,
       id: guardian.id + 900,
+      action,
       top: STAFF_COLOURS.guardian,
       carrying: run?.hasCage ? Carrying.Cage : Carrying.Nothing,
       items: run?.load ?? 0,
@@ -432,8 +491,15 @@ export class Renderer {
     if (state === CashierState.OnTill || state === CashierState.Closing) {
       facing = { x: position.x + 1, y: position.y };
     }
+    const { current } = checkout;
+    let action = Action.Wiping;
+    if (current?.hasArrived) action = current.itemsLeft > 0 ? Action.Scanning : Action.Tapping;
+    if (current && current.rowing > 0) action = Action.Talking;
+    if (run) action = Action.Reaching;
+    if (state === CashierState.OnBreak) action = Action.Eating;
     return this.personPart(cashier, facing, {
       id: checkout.lane + 500,
+      action,
       ...this.staffHat,
       top: STAFF_COLOURS.cashier,
       carrying: run?.hasCage ? Carrying.Cage : Carrying.Nothing,
@@ -449,6 +515,7 @@ export class Renderer {
     if (state === SecurityState.Attending && suspect) facing = suspect.checkout.spot.stand;
     return this.personPart(guard, facing, {
       id: guard.id + 700,
+      action: state === SecurityState.Attending ? Action.Talking : Action.Radio,
       top: STAFF_COLOURS.security,
       carrying: Carrying.Nothing,
       items: 0,
@@ -461,7 +528,10 @@ export class Renderer {
     const facing = courier.isWaiting
       ? { x: collection.counter.x - 2, y: courier.position.y }
       : null;
-    return this.personPart(courier, facing, courierLook(courier.id, courier.collected));
+    return this.personPart(courier, facing, {
+      ...courierLook(courier.id, courier.collected),
+      action: courier.claimed ? Action.Talking : Action.Phone,
+    });
   }
 
   private warehousePart(worker: WarehouseWorker): Drawable {
@@ -476,6 +546,7 @@ export class Renderer {
     if (mops) carrying = Carrying.Mop;
     return this.personPart(worker, null, {
       id: worker.id + 1200,
+      action: mops ? undefined : Action.Reaching,
       top: STAFF_COLOURS.warehouse,
       carrying,
       items: carrying === Carrying.Cage ? 80 : 0,
@@ -488,12 +559,20 @@ export class Renderer {
   /** Vehicles, people and tall things outside, from far to near. */
   private outsideParts(store: Store, view: View): (Drawable & { behindGlass: boolean })[] {
     const { ctx } = this;
-    const { carPark, config } = store;
-    const wet = config.weather === Weather.Rain || config.weather === Weather.Snow;
+    const { carPark, config, weather } = store;
+    const falling = weather.sky > 0.4 ? weather.now : weather.before;
+    const wet = falling === Weather.Rain || falling === Weather.Snow;
+    const bus = carPark.vehicles.find((each) => each.kind === VehicleKind.Bus && each.stopped);
     const parts: (Drawable & { behindGlass: boolean })[] = [];
-    const add = (at: Point, margin: number, draw: () => void, behindGlass = false): void => {
+    const add = (
+      at: Point,
+      margin: number,
+      draw: () => void,
+      behindGlass = false,
+      depth = at.x + at.y,
+    ): void => {
       if (visible(view, project(at.x, at.y), margin)) {
-        parts.push({ depth: at.x + at.y, draw, behindGlass });
+        parts.push({ depth, draw, behindGlass });
       }
     };
     if (this.outdoors?.season !== config.season) {
@@ -526,6 +605,9 @@ export class Renderer {
     for (const walker of carPark.walkers) {
       const pose = this.updatePose(walker, walker.position, null);
       const look = walkerLook(walker);
+      look.time = this.time;
+      // Waiting for a bus or a lift, or loading the boot.
+      look.action = walker.steps.length > 0 ? Action.Reaching : Action.Phone;
       if (
         wet &&
         look.carrying !== Carrying.Trolley &&
@@ -538,7 +620,11 @@ export class Renderer {
         (door) => Math.abs(door.x + 1 - walker.position.x) < 2.5,
       );
       const behindGlass = nearDoor && walker.position.y < MAP_HEIGHT + 1.5;
-      add(walker.position, 60, () => drawPerson(ctx, pose, look), behindGlass);
+      // Buses are too long to go by how near their middle is: people at the door are behind them.
+      const { x, y } = walker.position;
+      const isBeside = bus && y < bus.y && Math.abs(x - bus.x) < VEHICLE_LENGTH[bus.kind] / 2 + 0.5;
+      const depth = isBeside ? Math.min(x + y, bus.x + bus.y - 0.01) : x + y;
+      add(walker.position, 60, () => drawPerson(ctx, pose, look), behindGlass, depth);
     }
     return parts.sort((a, b) => a.depth - b.depth);
   }
@@ -555,10 +641,16 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
-  private policeParts({ officers, thief }: PoliceVisit): Drawable[] {
-    return officers.map((officer) =>
-      this.personPart(officer, thief?.position ?? null, officerLook(officer.id)),
-    );
+  private policeParts({ officers, matter, state }: PoliceVisit): Drawable[] {
+    return officers.map((officer) => {
+      // One asks the questions and the other writes down the answers.
+      const takesNotes = officer.id === 1 && state === PoliceState.Questioning;
+      const action = takesNotes ? Action.Writing : Action.Talking;
+      return this.personPart(officer, matter?.position ?? null, {
+        ...officerLook(officer.id),
+        action,
+      });
+    });
   }
 
   private thiefPart(thief: Thief): Drawable {
@@ -567,6 +659,7 @@ export class Renderer {
     const isDash = thief.kind === ThiefKind.TrolleyDash && !ledAside;
     const part = this.personPart(thief, null, {
       id: thief.id + 300,
+      action: thief.state === ThiefState.Taking ? Action.Reaching : Action.Talking,
       top: STAFF_COLOURS.thief,
       carrying: isDash ? Carrying.Trolley : Carrying.Nothing,
       // A trolley dash is all bulky things, so it looks fuller than the same number of groceries.
@@ -606,7 +699,10 @@ export class Renderer {
     const pose = this.updatePose(person, spot, resting);
     // Keeps the mop moving while its owner stands still.
     if (look.working) pose.stride += 0.07;
-    return { depth: spot.x + spot.y, draw: () => drawPerson(this.ctx, pose, look) };
+    return {
+      depth: spot.x + spot.y,
+      draw: () => drawPerson(this.ctx, pose, { ...look, time: this.time }),
+    };
   }
 
   /** The glass flap of the receipt barrier, which swings away while somebody walks through. */
@@ -749,15 +845,18 @@ export class Renderer {
 
   private drawSigns(store: Store): void {
     const { units, entrance, exit } = LAYOUT;
-    // Aisle signs hang between neighbouring units, which sell the same thing on both sides.
-    units.slice(0, -1).forEach((unit, index) => {
+    // Aisle signs hang between neighbouring units, and show how much is left of what they name.
+    const aisleSigns = units.slice(0, -1).map((unit, index) => {
       const next = units[index + 1];
       const level = stockOf(
         store.map,
-        (shelf) => shelf.x === unit.x + 1 || (shelf.x === next.x && shelf.y > 1),
+        (shelf) =>
+          shelf.category === unit.right &&
+          (shelf.x === unit.x + 1 || (shelf.x === next.x && shelf.y > 1)),
       );
       const at = project(unit.x + 3, 3.6, 52);
       this.sign(`${index + 1}  ${unit.right}`, at, '#25513f', level);
+      return at;
     });
     const self = store.map.lanes.find((lane) => lane.kind === CheckoutKind.Self);
     if (self) {
@@ -768,7 +867,11 @@ export class Renderer {
     for (const worker of [...store.cashiers, ...store.guardians]) {
       if (!worker.run?.filling) continue;
       const { x, y } = worker.position;
-      this.sign('Restocking', project(x + 0.5, y + 0.5, PERSON_HEIGHT + 14), '#8a5a14');
+      const at = project(x + 0.5, y + 0.5, PERSON_HEIGHT + 14);
+      const behind = aisleSigns.find(
+        (sign) => Math.abs(sign.x - at.x) < 100 && Math.abs(sign.y - at.y) < 26,
+      );
+      this.sign('Restocking', behind ? { x: at.x, y: behind.y - 26 } : at, '#8a5a14');
     }
     const { wallX, dividerY, freezer } = LAYOUT.backRooms;
     const freezerSign = project(wallX + 6, freezer + 2, 54);

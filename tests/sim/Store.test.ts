@@ -194,7 +194,11 @@ describe('getStats', () => {
     const guardians = 2 * ECONOMICS.guardianPerHour;
     const security = ECONOMICS.securityPerHour;
     const warehouse = WAREHOUSE.staff * ECONOMICS.warehousePerHour;
-    const labour = 8 * ECONOMICS.cashierPerHour + guardians + security + warehouse;
+    // Filling shelves is paid at the lower shop-floor rate.
+    const floorHours = stats.wages.shopFloor / ECONOMICS.shopFloorPerHour;
+    expect(floorHours).toBeGreaterThan(0);
+    const tills = (8 - floorHours) * ECONOMICS.cashierPerHour;
+    const labour = tills + stats.wages.shopFloor + guardians + security + warehouse;
     const equipment = 8 * ECONOMICS.selfCheckoutPerHour;
     expect(stats.totalGuardianCost).toBeCloseTo(guardians);
     expect(stats.totalLaborCost).toBeCloseTo(labour);
