@@ -66,6 +66,39 @@ describe('judging a queue', () => {
   });
 });
 
+describe('how long anybody will queue', () => {
+  it('never puts up with much more than ten minutes, however full the trolley', () => {
+    // UK surveys put the point where shoppers give up at about six minutes.
+    for (const profile of Object.values(CustomerProfile)) {
+      for (let id = 1; id <= 200; id++) {
+        const customer = makeCustomer(profile, id);
+        for (let i = 0; i < 80; i++) customer.picked.push(CATALOG[0]);
+        expect(customer.tolerance).toBeLessThanOrEqual(13 * 60);
+      }
+    }
+  });
+
+  it('rarely leaves anybody six minutes in a self-checkout queue, even with no tills', () => {
+    const waits: number[] = [];
+    for (const seed of [1, 2]) {
+      const store = new Store({
+        selfCheckoutRatio: 1,
+        guardians: 3,
+        opensAt: 16,
+        closesAt: 19,
+        seed,
+      });
+      store.events.on('customerLeft', (metrics) => {
+        if (metrics.servedBy) waits.push(metrics.queueSeconds);
+      });
+      while (!store.finished) store.advance(3600);
+    }
+    const long = waits.filter((wait) => wait > 6 * 60).length;
+    expect(waits.length).toBeGreaterThan(1000);
+    expect(long / waits.length).toBeLessThan(0.03);
+  });
+});
+
 describe('the door', () => {
   it('turns quick-trip shoppers round when the queues look long', () => {
     const why: WalkOut[] = [];
