@@ -26,8 +26,13 @@ npm run build
 - `CarPark` (everything outside) decides when people reach the door, and whether they do. Nobody is in
   the store before that.
 - One seed is noisy. Compare settings over several seeds, in tests as well.
-- Numbers belong in `src/data.ts`. They are illustrative assumptions: never present them as retailer
-  data.
+- Numbers belong in `src/config/` (re-exported by `src/data.ts`). They are illustrative assumptions:
+  never present them as retailer data.
+- Keep files small and single-purpose (SOLID). ESLint's `max-lines` fails any file over 500 lines of
+  code. Split before a change would cross it, by responsibility: one class or module per department,
+  concern or subject, behind a narrow interface (as `Store` delegates to `src/sim/store/`). Never raise
+  the limit or disable the rule to get round it. A behaviour-preserving split must leave full-day
+  results for a fixed seed unchanged.
 - After a visual change, run the app and look at a screenshot.
 - British English in the interface and the docs. Conventional Commits.
 - See `REPO_STANDARDS.md`, including its Deviations section.

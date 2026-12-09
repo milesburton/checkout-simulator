@@ -89,3 +89,13 @@ export interface Arrival {
   id: number;
   delay: number;
 }
+
+/** What a vehicle with its own errand needs from the car park. */
+export interface Street {
+  /** The store clock at the last update. */
+  readonly now: number;
+  vehicles: Vehicle[];
+  walkers: Walker[];
+  newVehicle(kind: VehicleKind): Vehicle;
+  newWalker(visitor: Pick<Visitor, 'id' | 'profile'>, from: Point, load: Load): Walker;
+}

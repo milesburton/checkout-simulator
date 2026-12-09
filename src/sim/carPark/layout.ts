@@ -2,6 +2,7 @@ import { MAP_HEIGHT, MAP_WIDTH } from '../../data';
 import { LAYOUT } from '../../tileMap';
 import { VehicleKind } from '../types';
 import type { Point } from '../types';
+import type { Rng } from '../../utils';
 
 /**
  * Where everything is outside the store: the car park, the road, the doors and the routes between them.
@@ -217,5 +218,16 @@ export function routeFromStore(bay: number, walkway: number, door: Point): Point
     { x, y: edge },
     { x: centre.x, y: edge },
     { x: centre.x + 1.15, y: centre.y },
+  ];
+}
+
+/** From a door to a place in the line at the bus stop. */
+export function busRoute(rng: Rng, door: Point): Point[] {
+  return [
+    door,
+    { x: door.x, y: PATH_Y },
+    { x: BUS_PATH.x, y: PATH_Y },
+    { x: BUS_PATH.x, y: BUS_PATH.y },
+    { x: CAR_PARK.busShelter.x + 0.5 + rng() * 6, y: BUS_PATH.y - rng() * 0.8 },
   ];
 }

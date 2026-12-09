@@ -20,6 +20,9 @@ export default tseslint.config(
         'error',
         { object: 'Math', property: 'random', message: 'Use a seeded rng from utils.ts.' },
       ],
+      // A file this long is doing too much: split it by responsibility (see CLAUDE.md). Do not raise
+      // the limit or disable the rule to get round it.
+      'max-lines': ['error', { max: 500, skipBlankLines: true, skipComments: true }],
     },
   },
 );

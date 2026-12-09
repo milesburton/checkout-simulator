@@ -79,8 +79,8 @@ The customers who will not come back after one day of all-self-service trading w
 about £2 million over the next year, against about £7,000 with manned tills.
 
 Wages, margins, error rates, behaviour and how often customers return are illustrative assumptions,
-not retailer data. They are all in [`src/data.ts`](src/data.ts); replace them with your own figures
-before drawing conclusions. Rent, energy and installation costs are not included.
+not retailer data. They are all in [`src/config/`](src/config), grouped by subject; replace them with
+your own figures before drawing conclusions. Rent, energy and installation costs are not included.
 
 ## Getting started
 
@@ -114,7 +114,13 @@ npm run build           # static site in dist/
   console.log(store.getStats());
   ```
 
+  `Store` coordinates; each department (shelves, back of house, order desk, security, staffing and so
+  on) is its own class in `src/sim/store/`, and everything outside the doors is in `CarPark` and
+  `src/sim/carPark/`.
+
 - `src/ui/` draws the isometric view on a canvas and runs the control panel.
-- `src/data.ts` holds every assumption and default setting.
+- `src/config/` holds every assumption and default setting, by subject; `src/data.ts` re-exports them.
+- No file may exceed 500 lines of code (blank lines and comments not counted). ESLint enforces this,
+  so a file that grows past it must be split by responsibility.
 
 There are no runtime dependencies. Every push to `main` that passes CI is deployed to GitHub Pages.
