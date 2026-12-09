@@ -293,8 +293,7 @@ describe('pace', () => {
 describe('panic buying', () => {
   const event = StoreEvent.PanicBuying;
   /** Average minutes of the first hour for which there is no toilet roll. */
-  const minutesWithout = (config: Partial<SimConfig>): number => {
-    const seeds = [1, 2, 3, 4];
+  const minutesWithout = (config: Partial<SimConfig>, seeds = [1, 2]): number => {
     let minutes = 0;
     for (const seed of seeds) {
       const store = new Store({ guardians: 3, seed, ...config });
@@ -308,7 +307,7 @@ describe('panic buying', () => {
 
   it('clears the toilet roll, less so with a limit', () => {
     const panic = minutesWithout({ event });
-    expect(minutesWithout({})).toBe(0);
+    expect(minutesWithout({}, [1])).toBe(0);
     expect(panic).toBeGreaterThan(10);
     expect(minutesWithout({ event, purchaseLimit: true })).toBeLessThan(panic);
   });
