@@ -7,7 +7,6 @@ import type { Checkout, HelpRequest } from './Checkout';
 import type { Courier, Errand } from './Courier';
 import type { Customer } from './Customer';
 import type { StaffJob } from './jobs';
-import type { RestockRun } from './RestockRun';
 import { GuardianJob, GuardianState, HelpReason } from './types';
 import type { Point, SimEvents } from './types';
 
@@ -31,10 +30,11 @@ export interface GuardianWorld {
   findShopper(rng: Rng): Customer | null;
   /** Calls the police to a suspect if need be. Security then keeps them at the machine. */
   callPoliceTo(request: HelpRequest): boolean;
-  /** A restocking trip for a guardian, in stores with no cashiers to do it. */
-  claimGuardianRestock(): RestockRun | null;
-  /** Shopping somebody left behind, to put back or throw away. */
-  claimGoBack(): StaffJob | null;
+  /**
+   * Shopping somebody left behind, or a restocking trip in stores with no cashiers to do it, while
+   * another guardian stays with the machines.
+   */
+  claimGuardianJob(): StaffJob | null;
 }
 
 /** Roams between posts and the aisles, and goes to any self-checkout that calls for help. */
@@ -85,7 +85,7 @@ export class Guardian {
       } else if (request) {
         this.respondTo(request, world.map);
       } else {
-        this.run = world.claimGoBack() ?? world.claimGuardianRestock();
+        this.run = world.claimGuardianJob();
         if (this.run) {
           this.state = GuardianState.Restocking;
           this.path = [];

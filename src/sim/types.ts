@@ -337,6 +337,8 @@ export interface SimConfig {
   guardians: number;
   /** Shop-floor staff who only fill shelves and clear up, the same whoever is on the tills. */
   shelfFillers: number;
+  /** Staff who pick app orders and mind the collection desk. With none, guardians hand orders over. */
+  orderStaff: number;
   /** Sandwiches, drinks and snacks in one place by the door, instead of spread round the store. */
   foodToGo: boolean;
   /** Whether self-checkout customers must scan a receipt to get out. */
@@ -452,6 +454,8 @@ export interface WageStats {
   guardians: number;
   security: number;
   warehouse: number;
+  /** Picking app orders and minding the collection desk. */
+  orders: number;
   /** The cashier in the petrol station kiosk. */
   forecourt: number;
 }
@@ -548,6 +552,13 @@ export interface DeliveryStats {
   avgWaitSeconds: number;
   /** Retail value of collected orders. Included in totalRevenue. */
   revenue: number;
+  /** Orders still to pick, being picked or packed, and bagged and waiting at the desk. */
+  inProgress: number;
+  ready: number;
+  /** Items left off orders because they had sold out. */
+  itemsMissing: number;
+  /** Seconds from an order coming in to its bag being ready, over orders that got that far. */
+  avgReadySeconds: number;
 }
 
 export interface TemperStats {

@@ -61,6 +61,7 @@ export class MiniMap {
     for (const { position } of store.warehouseWorkers) {
       this.dot(position, STAFF_COLOURS.warehouse, 3);
     }
+    for (const { position } of store.orderStaff) this.dot(position, STAFF_COLOURS.orders, 3);
     for (const { position, noticed } of store.thieves) {
       if (noticed) this.dot(position, '#e0201b', 5);
     }

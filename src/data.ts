@@ -33,12 +33,14 @@ export const LANE_COUNT = 16;
 export const MAX_GUARDIANS = 6;
 export const MAX_SECURITY_GUARDS = 4;
 export const MAX_SHELF_FILLERS = 6;
+export const MAX_ORDER_STAFF = 4;
 
 export const DEFAULT_CONFIG: Readonly<SimConfig> = {
   customersPerMinute: 10,
   selfCheckoutRatio: 0.5,
   guardians: 1,
   shelfFillers: 2,
+  orderStaff: 2,
   foodToGo: true,
   receiptGate: true,
   securityGuards: 1,
@@ -380,6 +382,19 @@ export const DELIVERY = {
   fetch: 12,
   /** Seconds a courier waits before cancelling. */
   patience: [360, 720],
+  /** Seconds between the order coming in and the courier arriving for it. */
+  lead: [300, 900],
+  /** With online order staff: seconds at each stop, and for each item picked there. */
+  pickStop: 4,
+  pickPerItem: 5,
+  dropTote: 5,
+  /** Seconds to bag an order and label it, and for each item. */
+  packBag: 15,
+  packPerItem: 4,
+  /** Seconds to check the courier's code against a bag that is ready, and hand it over. */
+  deskHandover: [12, 30],
+  /** How often staff with nothing to do look again for an order. */
+  lookEvery: 2,
 } as const;
 
 /** Tempers. Being kept waiting adds up until it reaches a customer's limit. */

@@ -39,6 +39,10 @@ customer mood and how many customers would not come back.
 - **Satisfaction and return business:** every customer has a mood from 0 to 100 that falls as they
   wait and rises when served well. Customers who leave unhappy, or walk out, are counted as lost, along
   with a year of their spending.
+- **App orders:** delivery-app orders come in before their courier sets off. Pickers walk the store
+  with a tote and take the items off the shelves, leaving off anything sold out. The desk packs and
+  bags them, and checks each courier's code before handing the bag over, so every collection is
+  recorded. With no order staff, guardians hand over orders instead.
 - **Operations:** shelf stock, shelf fillers, deliveries, staff breaks, theft and security. Shelf
   fillers are the same in every setup; cashiers also fill shelves in quiet spells.
 - **Surroundings:** a shared road, car park, buses, taxis and a petrol station.
@@ -48,6 +52,8 @@ customer mood and how many customers would not come back.
 ## Screenshots
 
 ![Shoppers lining up along the shop front before the doors open](docs/screenshots/opening.png)
+
+![The collection desk, with staff behind the counter and bagged app orders waiting](docs/screenshots/order-collection.png)
 
 | Self-checkouts                                                                                                    | Customer mood                                                                      |
 | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
@@ -62,15 +68,15 @@ times:
 
 | Checkouts                      | Average queue | Net profit | Left without buying | Sales lost to walk-outs | Would not come back |
 | ------------------------------ | ------------- | ---------- | ------------------- | ----------------------- | ------------------- |
-| All manned                     | 9 s           | £42,681    | 13                  | £164                    | 0.1%                |
-| Half self-service, 3 guardians | 22 s          | £43,736    | 14                  | £45                     | 1.4%                |
-| Half self-service, 1 guardian  | 57 s          | £42,076    | 300                 | £3,486                  | 9%                  |
-| All self-service, 3 guardians  | 144 s         | £26,744    | 1,939               | £30,119                 | 35%                 |
+| All manned                     | 9 s           | £42,238    | 15                  | £229                    | 0.1%                |
+| Half self-service, 3 guardians | 22 s          | £43,113    | 11                  | £60                     | 1.4%                |
+| Half self-service, 1 guardian  | 30 s          | £43,286    | 65                  | £520                    | 3.2%                |
+| All self-service, 3 guardians  | 118 s         | £32,477    | 1,361               | £21,174                 | 27%                 |
 
-With enough guardians, half self-service does as well as manned tills. Cut the guardians, or the
-tills, and the busy hours undo it: customers walk out rather than wait. The customers who will not
-come back after one day of all-self-service trading would have spent about £2.4 million over the next
-year, against about £6,000 with manned tills.
+Half self-service does as well as manned tills, as long as guardians are not also run off their feet
+with other jobs. Without manned tills, the busy hours undo it: customers walk out rather than wait.
+The customers who will not come back after one day of all-self-service trading would have spent
+about £2 million over the next year, against about £7,000 with manned tills.
 
 Wages, margins, error rates, behaviour and how often customers return are illustrative assumptions,
 not retailer data. They are all in [`src/data.ts`](src/data.ts); replace them with your own figures

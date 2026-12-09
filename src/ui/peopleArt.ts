@@ -606,6 +606,13 @@ export function drawLeftBehind(
   }
 }
 
+/** A packed app order on the collection counter, with its label. */
+export function drawOrderBag(ctx: Ctx, centre: Point, id: number): void {
+  const heading = (noise(id, 17) - 0.5) * 0.6;
+  turnedBox(ctx, centre, heading, 0.26, 0.2, 17, 11 + noise(id, 3) * 3, '#c99a62');
+  turnedBox(ctx, centre, heading, 0.12, 0.21, 22, 4, '#ffffff');
+}
+
 const MOODS = ['#d64534', '#e8873a', '#e8c23a', '#8fbf45', '#3fa34d'];
 
 /** A small face over somebody's head: red and frowning to green and smiling, for 0 to 100. */

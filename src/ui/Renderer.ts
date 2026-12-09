@@ -11,6 +11,8 @@ import { Carried } from '../sim/jobs';
 import type { StaffJob } from '../sim/jobs';
 import type { SecurityGuard } from '../sim/SecurityGuard';
 import type { WarehouseWorker } from '../sim/Stockroom';
+import { OrderStaffState, OrderState } from '../sim/Orders';
+import type { OrderStaff } from '../sim/Orders';
 import type { Store } from '../sim/Store';
 import type { Officer, PoliceVisit } from '../sim/Police';
 import type { Thief } from '../sim/Thief';
@@ -58,6 +60,7 @@ import {
   drawShopper,
   drawThought,
   drawLeftBehind,
+  drawOrderBag,
   drawWetFloor,
   drawWetFloorSign,
   thoughtSize,
@@ -90,6 +93,7 @@ export const STAFF_COLOURS = {
   thief: '#2b2b2e',
   courier: '#12b5ad',
   warehouse: '#8a5a2e',
+  orders: '#d6457f',
 } as const;
 
 type Person =
@@ -100,6 +104,7 @@ type Person =
   | Officer
   | Thief
   | Courier
+  | OrderStaff
   | WarehouseWorker
   | Walker;
 
@@ -372,6 +377,8 @@ export class Renderer {
       ...store.thieves.map((thief) => this.thiefPart(thief)),
       ...store.couriers.map((courier) => this.courierPart(courier)),
       ...store.warehouseWorkers.map((worker) => this.warehousePart(worker)),
+      ...store.orderStaff.map((member) => this.orderStaffPart(member)),
+      ...this.orderBagParts(store),
       ...wetPatches.map(({ x, y }) => {
         const sign = { x: x + 0.3, y: y - 0.35 };
         return { depth: sign.x + sign.y, draw: () => drawWetFloorSign(ctx, sign) };
@@ -601,6 +608,36 @@ export class Renderer {
       working: mops && worker.isSettled,
       vest: true,
       headwear: '#f2c531',
+    });
+  }
+
+  private orderStaffPart(member: OrderStaff): Drawable {
+    const { counter } = LAYOUT.collection;
+    const atCounter = { x: counter.x, y: member.position.y };
+    const picking =
+      member.state === OrderStaffState.Picking || member.state === OrderStaffState.Delivering;
+    const handing = member.state === OrderStaffState.HandingOver;
+    let action = Action.Waiting;
+    if (member.state === OrderStaffState.Packing || picking) action = Action.Reaching;
+    if (handing) action = Action.Talking;
+    return this.personPart(member, picking ? null : atCounter, {
+      id: member.id + 1300,
+      top: STAFF_COLOURS.orders,
+      carrying: picking ? Carrying.Basket : handing ? Carrying.Bag : Carrying.Nothing,
+      items: member.load,
+      working: member.isSettled && action === Action.Reaching,
+      action,
+    });
+  }
+
+  /** Bagged orders along the collection counter, oldest nearest the door. */
+  private orderBagParts(store: Store): Drawable[] {
+    const { counter } = LAYOUT.collection;
+    const ready = store.orders.filter((order) => order.state === OrderState.Ready);
+    const spaces = (counter.to - counter.from + 1) * 3;
+    return ready.slice(0, spaces).map((order, i) => {
+      const spot = { x: counter.x + 0.5, y: counter.to + 0.8 - i / 3 };
+      return { depth: spot.x + spot.y + 0.3, draw: () => drawOrderBag(this.ctx, spot, order.id) };
     });
   }
 

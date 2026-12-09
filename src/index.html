@@ -53,6 +53,10 @@
         <output for="guardians" id="guardians-value"></output>
         <input type="range" id="guardians" min="0" max="6" step="1" />
 
+        <label for="order-staff">Online order staff</label>
+        <output for="order-staff" id="order-staff-value"></output>
+        <input type="range" id="order-staff" min="0" max="4" step="1" />
+
         <label for="shelf-fillers">Shelf fillers</label>
         <output for="shelf-fillers" id="shelf-fillers-value"></output>
         <input type="range" id="shelf-fillers" min="0" max="6" step="1" />
@@ -301,6 +305,10 @@
             <dd id="stat-wage-warehouse"></dd>
           </div>
           <div>
+            <dt>Online orders</dt>
+            <dd id="stat-wage-orders"></dd>
+          </div>
+          <div>
             <dt>Petrol station kiosk</dt>
             <dd id="stat-wage-forecourt"></dd>
           </div>
@@ -360,6 +368,22 @@
           <div>
             <dt>Orders collected</dt>
             <dd id="stat-orders"></dd>
+          </div>
+          <div>
+            <dt>Being picked or packed</dt>
+            <dd id="stat-orders-in-progress"></dd>
+          </div>
+          <div>
+            <dt>Bagged and waiting</dt>
+            <dd id="stat-orders-ready"></dd>
+          </div>
+          <div>
+            <dt>Avg time to get ready</dt>
+            <dd id="stat-orders-ready-time"></dd>
+          </div>
+          <div>
+            <dt>Items left off (sold out)</dt>
+            <dd id="stat-orders-missing"></dd>
           </div>
           <div>
             <dt>Avg courier wait</dt>
