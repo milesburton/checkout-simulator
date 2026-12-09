@@ -32,6 +32,15 @@ test('applies new settings on Reset and runs to the end', async ({ page }) => {
   await expect(page.locator('#run-state')).toHaveText('Run complete', { timeout: 20_000 });
 });
 
+test('shows the version and links to GitHub', async ({ page }) => {
+  await expect(page.locator('#build-version')).toHaveText(/^v\d+\.\d+\.\d+$/);
+  await expect(page.locator('#build-date')).toHaveText(/^built \d{4}-\d{2}-\d{2}$/);
+  await expect(page.locator('#repo-link')).toHaveAttribute(
+    'href',
+    'https://github.com/milesburton/checkout-simulator',
+  );
+});
+
 test('fits on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
