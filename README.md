@@ -1,13 +1,7 @@
 # Checkout Simulator
 
-[![CI](https://github.com/milesburton/checkout-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/milesburton/checkout-simulator/actions/workflows/ci.yml)
 [![Tests](https://img.shields.io/endpoint?url=https%3A%2F%2Fmilesburton.com%2Fcheckout-simulator%2Fbadges%2Ftests.json)](#development)
 [![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fmilesburton.com%2Fcheckout-simulator%2Fbadges%2Fcoverage.json)](#development)
-[![Live site](https://img.shields.io/website?url=https%3A%2F%2Fmilesburton.com%2Fcheckout-simulator%2F&label=live%20site)](https://milesburton.com/checkout-simulator/)
-![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
-![Node](https://img.shields.io/badge/node-%E2%89%A522.12-5fa04e?logo=nodedotjs&logoColor=white)
-![Runtime dependencies](https://img.shields.io/badge/runtime%20dependencies-none-brightgreen)
-![Vibe coded](https://img.shields.io/badge/vibe%20coded-Claude%20Code-d97757)
 
 A browser simulation that shows how self-service checkouts affect a supermarket's revenue and
 customer satisfaction.
