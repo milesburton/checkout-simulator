@@ -123,6 +123,20 @@ export class OrderDesk implements OrderWorld {
     this.expected.delete(id);
   }
 
+  /** Sends a courier away because the doors are shut (power cut). */
+  turnAwayCourier(courier: Courier): void {
+    this.store.totals.couriers++;
+    this.store.totals.cancelled++;
+    this.store.carPark.left({ id: courier.id, profile: null }, { items: 0 });
+  }
+
+  /** During a power cut, sends any couriers already inside back out. */
+  evacuateCouriers(): void {
+    for (const courier of this.couriers) {
+      if (!courier.collected) courier.leave(this.store.map, false);
+    }
+  }
+
   admit(courier: Courier): void {
     const { totals, carPark } = this.store;
     totals.couriers++;

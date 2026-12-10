@@ -49,6 +49,15 @@ export const RETURN_BUSINESS = {
   visitsPerYear: 26,
 } as const;
 
+/** Shelf promotions and their effect on demand. */
+export const PROMOTIONS = {
+  /**
+   * How much more likely a customer is to pick a promoted item compared with the same item at full
+   * price. A multiplier on the demand weight used in basket filling.
+   */
+  appealBoost: 1.6,
+} as const;
+
 /**
  * Fixed costs that run regardless of how busy the store is. These cover staff not on the shop floor
  * (managers, HR, finance, IT), rent and rates, energy, and central/distribution costs. They accrue

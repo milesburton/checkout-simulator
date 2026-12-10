@@ -18,6 +18,8 @@ export class BackOfHouse implements WarehouseWorld {
   held = false;
   /** Lorries that were never sent while that was so. */
   cancelled = 0;
+  /** Set during a power cut or cyber attack: staff stop restocking and wait for the incident to end. */
+  restockingPaused = false;
 
   private nextLorry: number;
   private nextSpill: number;
@@ -74,6 +76,7 @@ export class BackOfHouse implements WarehouseWorld {
 
   /** The warehouse team fill shelves between lorries, whoever is on the tills. */
   claimShelfRestock(): StaffJob | null {
+    if (this.restockingPaused) return null;
     return this.shelves.planRestock();
   }
 

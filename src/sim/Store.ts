@@ -99,6 +99,7 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
   private totals = emptyTotals();
   /** How far closing time has got. */
   private closing: 'open' | 'announced' | 'closed' = 'open';
+  private opened = false;
   private helpRequests: HelpRequest[] = [];
   /** Drivers who had given up or driven past, and when, the last time it was mentioned. */
   private lastTurnedAway = { count: 0, past: 0, clock: -Infinity };
@@ -258,6 +259,7 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
     this.lastTurnedAway = { count: 0, past: 0, clock: -Infinity };
     this.totals = emptyTotals();
     this.closing = 'open';
+    this.opened = false;
     this.ticks = 0;
     this.pendingSeconds = 0;
     this.spawned = 0;
@@ -296,6 +298,8 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
       dock: this.backOfHouse,
       orders: this.orderDesk,
       sendHome: (id) => this.arrivals.sendHome(id),
+      evacuateCouriers: () => this.orderDesk.evacuateCouriers(),
+      pauseRestocking: (paused) => { this.backOfHouse.restockingPaused = paused; },
     });
     this.medical = new Medical(context, this.staffing, this.pile, {
       customers: () => this.customers,
@@ -499,7 +503,8 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
     this.incidents.update();
     for (const { id, delay } of this.carPark.takeArrivals()) {
       const courier = this.orderDesk.arrived(id);
-      if (courier) this.orderDesk.admit(courier);
+      if (courier && this.incidents.doorsShut) this.orderDesk.turnAwayCourier(courier);
+      else if (courier) this.orderDesk.admit(courier);
       else if (this.isClosed) this.arrivals.lockOut(id);
       else if (!this.incidents.turnAway(id)) this.spawnCustomer(id, delay);
     }
@@ -556,13 +561,18 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
     this.orderDesk.plan(horizon);
   }
 
-  /** Warns shoppers before closing, then shuts the doors and sends everybody to the tills. */
+  /** Announces opening once, warns before closing, then shuts the doors. */
   private announceClosing(): void {
-    const closing = this.config.closesAt * 3600;
+    const { opensAt, closesAt } = this.config;
+    const closing = closesAt * 3600;
     const now = this.timeOfDay;
+    if (!this.opened && now >= opensAt * 3600) {
+      this.opened = true;
+      this.notice('Good morning — the store is now open');
+    }
     if (this.closing === 'open' && now >= closing - TRADING.announce) {
       this.closing = 'announced';
-      this.notice(`The store closes in ${Math.round(TRADING.announce / 60)} minutes`);
+      this.notice(`The store closes in ${Math.round(TRADING.announce / 60)} minutes — please finish your shopping`);
     }
     if (this.closing !== 'closed' && now >= closing) {
       this.closing = 'closed';
@@ -570,7 +580,7 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
       for (const customer of this.customers) lost += customer.hurryForClosing();
       this.totals.missedSales += lost;
       this.totals.closingCutShort += lost;
-      this.notice('The doors are shut: everybody still shopping heads for the tills');
+      this.notice('The store is now closed — please make your way to the checkouts');
     }
   }
 
