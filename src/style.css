@@ -576,3 +576,29 @@ button.primary:hover {
 .summary-reset:active {
   background: #1d4ed8;
 }
+
+/* ── Demo countdown in day-summary button ───────────────────────────────── */
+
+.summary-countdown {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 400;
+  opacity: 0.75;
+  margin-bottom: 6px;
+}
+
+.summary-progress {
+  width: 100%;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.summary-progress-fill {
+  height: 100%;
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 2px;
+  transition: width 0.9s linear;
+}

@@ -20,13 +20,27 @@ function row(label: string, value: string, highlight = false): HTMLElement {
 /** Slide-up overlay shown when the day ends, with a "Start new day" button. */
 export class DaySummary {
   private readonly overlay = el<HTMLElement>('aside', 'day-summary');
+  private countdown: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     private readonly container: HTMLElement,
     private readonly onReset: () => void,
   ) {}
 
-  show(stats: StoreStats): void {
+  /** Stop any running countdown (called when demo mode is cancelled mid-summary). */
+  cancelCountdown(): void {
+    if (this.countdown !== null) {
+      clearInterval(this.countdown);
+      this.countdown = null;
+    }
+  }
+
+  dismiss(): void {
+    this.cancelCountdown();
+    this.overlay.classList.remove('visible');
+  }
+
+  show(stats: StoreStats, autoSeconds?: number): void {
     this.overlay.innerHTML = '';
 
     const margin = stats.totalRevenue > 0 ? (stats.netProfit / stats.totalRevenue) * 100 : 0;
@@ -84,9 +98,32 @@ export class DaySummary {
 
     const btn = el<HTMLButtonElement>('button', 'summary-reset');
     btn.type = 'button';
-    btn.textContent = 'Start new day';
+
+    if (autoSeconds !== undefined) {
+      const bar = el<HTMLElement>('div', 'summary-progress');
+      const fill = el<HTMLElement>('div', 'summary-progress-fill');
+      bar.append(fill);
+
+      const label = el<HTMLElement>('span', 'summary-countdown');
+      btn.append(label, bar);
+
+      this.cancelCountdown();
+      let remaining = autoSeconds;
+      const tick = (): void => {
+        remaining -= 1;
+        label.textContent = `Next scenario in ${remaining}s — `;
+        fill.style.width = `${(remaining / autoSeconds) * 100}%`;
+        if (remaining <= 0) this.cancelCountdown();
+      };
+      label.textContent = `Next scenario in ${remaining}s — `;
+      fill.style.width = '100%';
+      this.countdown = setInterval(tick, 1000);
+    } else {
+      btn.textContent = 'Start new day';
+    }
+
     btn.addEventListener('click', () => {
-      this.overlay.classList.remove('visible');
+      this.dismiss();
       this.onReset();
     });
 
