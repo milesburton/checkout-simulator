@@ -46,7 +46,11 @@ export function describe(store: Store, viewport: Viewport, screen: Point): strin
 
   const isHere = ({ position }: { position: Point }): boolean =>
     onPerson({ x: position.x + 0.5, y: position.y + 0.5 });
-  const cashier = store.cashiers.find(isHere);
+  const { call } = store.medical;
+  if (call?.medics.some(isHere)) return `Paramedic\n${call.state}`;
+  const cashier = store.cashiers.find(
+    (each) => each.state !== CashierState.OffSick && isHere(each),
+  );
   if (cashier) {
     const { checkout, state } = cashier;
     const idle = state === CashierState.OnTill && !checkout.current;
@@ -79,8 +83,8 @@ export function describe(store: Store, viewport: Viewport, screen: Point): strin
   if (thief) {
     return `${thief.kind}\n${thief.state}\n${thief.items} items, ${pounds.format(thief.haul)} at cost`;
   }
-  const guardian = store.guardians.find(({ position }) =>
-    onPerson({ x: position.x + 0.5, y: position.y + 0.5 }),
+  const guardian = store.guardians.find(
+    (each) => each.state !== GuardianState.OffSick && isHere(each),
   );
   if (guardian) {
     const { job, state } = guardian;

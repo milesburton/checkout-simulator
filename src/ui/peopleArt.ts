@@ -19,6 +19,7 @@ export {
   drawWetFloor,
   drawWetFloorSign,
 } from './peopleArt/props';
+export { drawPatient } from './peopleArt/stretcher';
 export { THOUGHT_TEXT_ZOOM, drawThought, thoughtSize } from './peopleArt/thoughts';
 export type { ThoughtIcon } from './peopleArt/thoughts';
 

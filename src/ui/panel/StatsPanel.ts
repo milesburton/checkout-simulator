@@ -37,6 +37,11 @@ export class StatsPanel {
     scaredOff: element('stat-scared', HTMLElement),
     cutShort: element('stat-cut-short', HTMLElement),
     lostToAlarm: element('stat-alarm-lost', HTMLElement),
+    illCustomers: element('stat-ill-customers', HTMLElement),
+    illStaff: element('stat-ill-staff', HTMLElement),
+    ambulances: element('stat-ambulances', HTMLElement),
+    ambulanceResponse: element('stat-ambulance-response', HTMLElement),
+    firstAid: element('stat-first-aid', HTMLElement),
     wageTills: element('stat-wage-tills', HTMLElement),
     wageFloor: element('stat-wage-floor', HTMLElement),
     wageGuardians: element('stat-wage-guardians', HTMLElement),
@@ -147,6 +152,13 @@ export class StatsPanel {
     setText(this.stats.scaredOff, String(scaredOff));
     setText(this.stats.cutShort, String(cutShort));
     setText(this.stats.lostToAlarm, pounds.format(lostToAlarm));
+    const { medical } = stats;
+    setText(this.stats.illCustomers, String(medical.customersIll));
+    setText(this.stats.illStaff, String(medical.staffIll));
+    setText(this.stats.ambulances, String(medical.ambulanceCalls));
+    const response = medical.avgResponseSeconds > 0 ? duration(medical.avgResponseSeconds) : '–';
+    setText(this.stats.ambulanceResponse, response);
+    setText(this.stats.firstAid, duration(medical.firstAidSeconds));
     const { wages, traffic } = stats;
     setText(this.stats.wageTills, pounds.format(wages.tills));
     setText(this.stats.wageFloor, pounds.format(wages.shopFloor));

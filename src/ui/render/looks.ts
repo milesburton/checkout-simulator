@@ -2,6 +2,7 @@ import { mobilityOf } from '../../sim/Customer';
 import type { Customer } from '../../sim/Customer';
 import { Carried } from '../../sim/jobs';
 import type { StaffJob } from '../../sim/jobs';
+import { MEDIC_IDS, PATIENT_IDS } from '../../sim/CarPark';
 import type { Walker } from '../../sim/CarPark';
 import {
   CheckoutKind,
@@ -28,6 +29,8 @@ export const STAFF_COLOURS = {
   cashier: '#23804a',
   security: '#24385c',
   police: '#2f6fe0',
+  /** Paramedics wear dark green. */
+  medic: '#174a31',
   thief: '#2b2b2e',
   courier: '#12b5ad',
   warehouse: '#8a5a2e',
@@ -84,11 +87,33 @@ export function officerLook(id: number): Look {
   };
 }
 
+/** A paramedic, numbered 0 or 1, pushing the stretcher or not. */
+export function medicLook(id: number, pushing = false): Look {
+  return {
+    id: id + 950,
+    top: STAFF_COLOURS.medic,
+    carrying: pushing ? Carrying.Handles : Carrying.Nothing,
+    items: 0,
+    vest: true,
+  };
+}
+
+/** Somebody taken ill, by the number they have outside: a customer, or a cashier or guardian. */
+export function patientLook(id: number, profile: CustomerProfile | null): Look {
+  const look: Look = { id, top: STAFF_COLOURS.cashier, carrying: Carrying.Nothing, items: 0 };
+  if (profile) look.top = PROFILE_COLOURS[profile];
+  else if (id >= PATIENT_IDS.guardian)
+    Object.assign(look, { top: STAFF_COLOURS.guardian, vest: true });
+  return look;
+}
+
 export const MOTORIST_TOPS = ['#3b4a5c', '#7a2e2e', '#2f6b4f', '#5c4a7a', '#8a6a2a', '#2b2b2b'];
 
 export function walkerLook(walker: Walker, seed: number): Look {
   const { id, profile, isThief, isOfficer, isMotorist, load } = walker;
   if (isOfficer) return officerLook(id - 900_001);
+  if (walker.isMedic) return medicLook(id - MEDIC_IDS[0], walker.boards !== null);
+  if (walker.isPatient) return patientLook(id, profile);
   if (isMotorist) {
     return { id, top: pick(MOTORIST_TOPS, noise(id, 41)), carrying: Carrying.Nothing, items: 0 };
   }
