@@ -51,6 +51,13 @@ export function handAt(action: Action, side: number, beat: number): Hand | null 
       return leads
         ? { forward: 0.28, side: 0.02 + wave(8) * 0.035, z: 24 }
         : { forward: 0.25, side: 0.07, z: 22 };
+    case Action.Wand:
+      return leads ? { forward: 0.2, side: -0.24, z: 19 } : null;
+    case Action.Waving:
+      // Out to the side and up, sweeping the way the traffic should go.
+      return leads
+        ? { forward: 0.12 + wave(3.4) * 0.14, side: -0.36, z: 30 + wave(3.4, 1) * 3 }
+        : null;
     case Action.Eating: {
       // From the plate up to the mouth, and a pause at each end.
       const up = Math.min(1, Math.max(0, wave(1.5) * 0.9 + 0.4));
@@ -86,6 +93,15 @@ export function drawInHand(ctx: Ctx, { x, y }: Point, { action, id }: Look, beat
       rect(ctx, x - 3.4, y - 0.6, 5.4, 4, '#f7f5ea', 0.5);
       line(ctx, [x, y, x + 2, y - 4], '#1f4fb0', 1);
       break;
+    case Action.Wand:
+    case Action.Waving: {
+      // An orange light stick, upright when waving and pointing down when not.
+      const tilt = action === Action.Waving ? Math.sin(beat * 3.4) * 5 : 2;
+      const reach = action === Action.Waving ? -11 : 9;
+      line(ctx, [x, y, x + tilt, y + reach], '#ff7a1a', 2.6);
+      line(ctx, [x, y, x + tilt * 0.6, y + reach * 0.6], '#ffd08a', 1);
+      break;
+    }
     case Action.Eating:
       line(ctx, [x, y, x - 0.6, y - 4], '#c9d0d4', 1);
       circle(ctx, x - 0.6, y - 4.4, 1.2, '#c9803a');

@@ -13,6 +13,7 @@ export function buildLegend(): void {
     ['Paramedic', STAFF_COLOURS.medic] as const,
     ['Warehouse', STAFF_COLOURS.warehouse] as const,
     ['Online orders', STAFF_COLOURS.orders] as const,
+    ['Traffic marshal', STAFF_COLOURS.marshal] as const,
     ['Courier', STAFF_COLOURS.courier] as const,
     ['Thief', STAFF_COLOURS.thief] as const,
   ];
