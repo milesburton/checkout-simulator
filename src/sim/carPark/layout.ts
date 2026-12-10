@@ -52,7 +52,7 @@ export const CAR_PARK = {
    */
   waitInside: { x: LEFT + 0.75, head: MAP_HEIGHT + 36.2 },
   /** The 'Car park full' sign, on the verge before the bus stop, where drivers can still go on past. */
-  fullSign: { x: LEFT - 20, y: MAP_HEIGHT + 43.4 },
+  fullSign: { x: LEFT - 18.5, y: MAP_HEIGHT + 43.4 },
   /** Where traffic marshals stand: at the turning, and in the way in beside the lanes. */
   marshalPosts: [
     { x: LEFT - 1.2, y: MAP_HEIGHT + 43.4 },

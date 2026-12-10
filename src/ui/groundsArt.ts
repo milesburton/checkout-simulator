@@ -102,7 +102,7 @@ function drawTarmac(ctx: Ctx): void {
     const middle = (road.top + road.bottom) / 2;
     area(ctx, x, middle - 0.06, x + 2, middle + 0.06, '#e6e4dc');
   }
-  area(ctx, left, bottom - 1, left + 5, road.top, '#5f6366');
+  area(ctx, left - 0.6, bottom - 1, left + 5, road.top, '#5f6366');
   area(ctx, right - 5, bottom - 1, right, road.top, '#5f6366');
 
   // Yard for lorries, and the road to it.
