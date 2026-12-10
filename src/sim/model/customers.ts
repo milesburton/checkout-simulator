@@ -88,6 +88,8 @@ export interface CustomerMetrics {
   id: number;
   profile: CustomerProfile;
   grossRevenue: number;
+  /** Goods cost of everything the customer paid for. */
+  goodsCost: number;
   /** Cashier time spent serving this customer. Excludes idle time. */
   laborCost: number;
   /** Guardian time spent helping this customer. Excludes patrol time. */
@@ -96,6 +98,10 @@ export interface CustomerMetrics {
   shrinkage: boolean;
   /** Cost price of the unpaid items. */
   shrinkageCost: number;
+  /** Total promotional discount given. */
+  promoDiscount: number;
+  /** Share of that discount funded by suppliers. */
+  promoSupplierFunded: number;
   queueSeconds: number;
   timeInStore: number;
   servedBy: CheckoutKind | null;

@@ -59,6 +59,10 @@ export class Courier {
     return this.order.reduce((sum, item) => sum + item.price, 0);
   }
 
+  get orderCost(): number {
+    return this.order.reduce((sum, item) => sum + item.cost, 0);
+  }
+
   get isWaiting(): boolean {
     return this.state === CourierState.Waiting;
   }

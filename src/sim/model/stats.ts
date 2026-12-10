@@ -205,6 +205,14 @@ export interface StoreStats {
   /** Seconds, over customers who have left, including those who gave up. */
   avgQueueSeconds: number;
   totalRevenue: number;
+  /** Goods cost of everything sold (excludes shrinkage). */
+  totalGoodsCost: number;
+  /** Total promotional discount given to customers. */
+  totalPromoDiscount: number;
+  /** Share of that discount reimbursed by suppliers. */
+  totalPromoSupplierFunded: number;
+  /** Fixed overheads accrued so far: other staff, rent, energy, distribution. */
+  totalOverheads: number;
   /** Cashiers, guardians and security, for every staffed second including idle time. */
   totalLaborCost: number;
   totalGuardianCost: number;

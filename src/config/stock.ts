@@ -99,12 +99,12 @@ export const GO_BACKS = {
   cageItems: 120,
 } as const;
 
-function item(id: string, name: string, category: Category, price: number): CatalogItem {
-  return { id, name, category, price, ageRestricted: category === Category.Alcohol };
+function item(id: string, name: string, category: Category, price: number, cost: number, offer?: number, supplierFunded?: number): CatalogItem {
+  return { id, name, category, price, cost, ageRestricted: category === Category.Alcohol, ...(offer ? { offer, supplierFunded: supplierFunded ?? 0 } : {}) };
 }
 
-function lunchItem(id: string, name: string, elsewhere: Category, price: number): CatalogItem {
-  return { ...item(id, name, Category.FoodToGo, price), elsewhere };
+function lunchItem(id: string, name: string, elsewhere: Category, price: number, cost: number): CatalogItem {
+  return { ...item(id, name, Category.FoodToGo, price, cost), elsewhere };
 }
 
 /** Hoarding. The emptier the shelves look, the more people join in, which empties them faster. */
@@ -123,43 +123,54 @@ export const PANIC = {
 } as const;
 
 export const CATALOG: readonly CatalogItem[] = [
-  lunchItem('club-sandwich', 'Chicken club sandwich', Category.Chilled, 3.4),
-  lunchItem('wrap', 'Falafel wrap', Category.Chilled, 3.25),
-  lunchItem('sushi', 'Sushi box', Category.Chilled, 4.5),
-  lunchItem('sausage-roll', 'Sausage roll', Category.Bakery, 1.35),
-  lunchItem('cookie', 'Chocolate cookie', Category.Bakery, 1.1),
-  lunchItem('fruit-pot', 'Fruit pot', Category.Produce, 1.75),
-  lunchItem('cola', 'Cola, 500 ml', Category.Snacks, 1.85),
-  lunchItem('still-water', 'Still water, 500 ml', Category.Snacks, 0.95),
-  lunchItem('grab-crisps', 'Crisps, grab bag', Category.Snacks, 1.25),
-  item('bananas', 'Bananas', Category.Produce, 0.95),
-  item('apples', 'Apples, 6 pack', Category.Produce, 1.9),
-  item('salad', 'Mixed salad', Category.Produce, 1.25),
-  item('potatoes', 'Potatoes, 2 kg', Category.Produce, 1.75),
-  item('loaf', 'Wholemeal loaf', Category.Bakery, 1.4),
-  item('croissants', 'Croissants, 4 pack', Category.Bakery, 1.85),
-  item('baguette', 'Baguette', Category.Bakery, 0.95),
-  item('milk', 'Semi-skimmed milk', Category.Dairy, 1.65),
-  item('cheddar', 'Mature cheddar', Category.Dairy, 3.5),
-  item('yoghurt', 'Greek yoghurt', Category.Dairy, 2.1),
-  item('eggs', 'Free-range eggs', Category.Dairy, 2.9),
-  item('sandwich', 'Chicken sandwich', Category.Chilled, 3.25),
-  item('chicken', 'Chicken breasts', Category.Chilled, 6.2),
-  item('soup', 'Fresh tomato soup', Category.Chilled, 2.5),
-  item('pasta', 'Penne pasta', Category.Grocery, 0.95),
-  item('rice', 'Basmati rice', Category.Grocery, 2.6),
-  item('beans', 'Baked beans', Category.Grocery, 1.1),
-  item('coffee', 'Ground coffee', Category.Grocery, 4.25),
-  item('peas', 'Garden peas', Category.Frozen, 1.7),
-  item('pizza', 'Margherita pizza', Category.Frozen, 2.75),
-  item('icecream', 'Vanilla ice cream', Category.Frozen, 3.4),
-  item('detergent', 'Laundry liquid', Category.Household, 6.5),
-  item('bleach', 'Thick bleach', Category.Household, 1.3),
-  item('tissues', 'Toilet roll, 9 pack', Category.ToiletRoll, 5.25),
-  item('crisps', 'Crisps, 6 pack', Category.Snacks, 1.95),
-  item('chocolate', 'Milk chocolate', Category.Snacks, 1.6),
-  item('water', 'Sparkling water', Category.Snacks, 0.85),
-  item('lager', 'Lager, 4 pack', Category.Alcohol, 5.5),
-  item('wine', 'Red wine', Category.Alcohol, 8.25),
-  item('gin', 'London dry gin', Category.Alcohol, 18),
+  // Food to go — 35% margin
+  lunchItem('club-sandwich', 'Chicken club sandwich', Category.Chilled, 3.4, 2.21),
+  lunchItem('wrap', 'Falafel wrap', Category.Chilled, 3.25, 2.11),
+  lunchItem('sushi', 'Sushi box', Category.Chilled, 4.5, 2.93),
+  lunchItem('sausage-roll', 'Sausage roll', Category.Bakery, 1.35, 0.88),
+  lunchItem('cookie', 'Chocolate cookie', Category.Bakery, 1.1, 0.72),
+  lunchItem('fruit-pot', 'Fruit pot', Category.Produce, 1.75, 1.14),
+  lunchItem('cola', 'Cola, 500 ml', Category.Snacks, 1.85, 1.2),
+  lunchItem('still-water', 'Still water, 500 ml', Category.Snacks, 0.95, 0.62),
+  lunchItem('grab-crisps', 'Crisps, grab bag', Category.Snacks, 1.25, 0.81),
+  // Produce — loss leader (bananas) + standard ~25% margin
+  item('bananas', 'Bananas', Category.Produce, 0.95, 1.0),   // loss leader: ~-5%
+  item('apples', 'Apples, 6 pack', Category.Produce, 1.9, 1.43),
+  item('salad', 'Mixed salad', Category.Produce, 1.25, 0.94),
+  item('potatoes', 'Potatoes, 2 kg', Category.Produce, 1.75, 1.31),
+  // Bakery — loss leader (loaf) + standard ~25% margin
+  item('loaf', 'Wholemeal loaf', Category.Bakery, 1.4, 1.47),  // loss leader: ~-5%
+  item('croissants', 'Croissants, 4 pack', Category.Bakery, 1.85, 1.39),
+  item('baguette', 'Baguette', Category.Bakery, 0.95, 0.71),
+  // Dairy — loss leaders (milk, eggs) + standard ~25% margin
+  item('milk', 'Semi-skimmed milk', Category.Dairy, 1.65, 1.73),  // loss leader: ~-5%
+  item('cheddar', 'Mature cheddar', Category.Dairy, 3.5, 2.63),
+  item('yoghurt', 'Greek yoghurt', Category.Dairy, 2.1, 1.58),
+  item('eggs', 'Free-range eggs', Category.Dairy, 2.9, 3.05),    // loss leader: ~-5%
+  // Chilled — ~25% margin
+  item('sandwich', 'Chicken sandwich', Category.Chilled, 3.25, 2.11),
+  item('chicken', 'Chicken breasts', Category.Chilled, 6.2, 4.65),
+  item('soup', 'Fresh tomato soup', Category.Chilled, 2.5, 1.63),
+  // Grocery — ~20% margin
+  item('pasta', 'Penne pasta', Category.Grocery, 0.95, 0.76),
+  item('rice', 'Basmati rice', Category.Grocery, 2.6, 2.08),
+  item('beans', 'Baked beans', Category.Grocery, 1.1, 0.88),
+  item('coffee', 'Ground coffee', Category.Grocery, 4.25, 3.4),
+  // Frozen — ~25% margin
+  item('peas', 'Garden peas', Category.Frozen, 1.7, 1.28),
+  item('pizza', 'Margherita pizza', Category.Frozen, 2.75, 2.06),
+  item('icecream', 'Vanilla ice cream', Category.Frozen, 3.4, 2.55),
+  // Household — ~35% margin
+  item('detergent', 'Laundry liquid', Category.Household, 6.5, 4.23),
+  item('bleach', 'Thick bleach', Category.Household, 1.3, 0.85),
+  // Toilet roll — ~20% margin
+  item('tissues', 'Toilet roll, 9 pack', Category.ToiletRoll, 5.25, 4.2),
+  // Snacks — ~25% margin; crisps on promo (25% off, half supplier-funded)
+  item('crisps', 'Crisps, 6 pack', Category.Snacks, 1.95, 1.46, 0.25, 0.5),
+  item('chocolate', 'Milk chocolate', Category.Snacks, 1.6, 1.2),
+  item('water', 'Sparkling water', Category.Snacks, 0.85, 0.64),
+  // Alcohol — ~30% margin; lager on promo (20% off, 60% supplier-funded)
+  item('lager', 'Lager, 4 pack', Category.Alcohol, 5.5, 3.85, 0.2, 0.6),
+  item('wine', 'Red wine', Category.Alcohol, 8.25, 5.78),
+  item('gin', 'London dry gin', Category.Alcohol, 18, 12.6),
 ];

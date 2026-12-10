@@ -51,9 +51,15 @@ export interface CatalogItem {
   category: Category;
   /** Retail price in pounds. */
   price: number;
+  /** Cost price (what the store pays the supplier) in pounds. */
+  cost: number;
   ageRestricted: boolean;
   /** For lunch items: where to find them in a store without a food-to-go area. */
   elsewhere?: Category;
+  /** Promotional discount applied at the shelf, as a fraction of the retail price (0 = no offer). */
+  offer?: number;
+  /** Share of the discount funded by the supplier rather than the store. */
+  supplierFunded?: number;
 }
 
 /** Where everything belonging to one checkout is, in tile coordinates. */

@@ -239,22 +239,26 @@ describe('getStats', () => {
     expect(stats.totalGuardianCost).toBeCloseTo(guardians);
     expect(stats.totalLaborCost).toBeCloseTo(labour);
     expect(stats.totalSecurityCost).toBeCloseTo(security);
-    expect(stats.netProfit).toBeCloseTo(-labour - equipment - stats.totalShrinkage + fuel);
+    expect(stats.netProfit).toBeCloseTo(-labour - equipment - stats.totalShrinkage - stats.totalOverheads + fuel);
   });
 
-  it('derives net profit from margin, labour, equipment, shrinkage, binned food and fuel', () => {
+  it('derives net profit from goods cost, labour, equipment, shrinkage, overheads and fuel', () => {
     const store = new Store();
     store.advance(1800);
     const stats = store.getStats();
     expect(stats.totalRevenue).toBeGreaterThan(0);
     expect(stats.netProfit).toBeCloseTo(
-      stats.totalRevenue * ECONOMICS.grossMargin -
+      stats.totalRevenue -
+        stats.totalGoodsCost -
         stats.totalLaborCost -
         stats.totalEquipmentCost -
         stats.totalCommission -
         stats.totalShrinkage -
-        stats.walkOuts.binnedCost +
-        stats.fuel.litres * FUEL.marginPerLitre,
+        stats.walkOuts.binnedCost -
+        stats.incidents.writtenOffCost +
+        stats.fuel.litres * FUEL.marginPerLitre +
+        stats.totalPromoSupplierFunded -
+        stats.totalOverheads,
     );
   });
 });

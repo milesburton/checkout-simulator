@@ -2,7 +2,6 @@ import {
   ALARM,
   ANGER,
   CATALOG,
-  ECONOMICS,
   ERRORS,
   MOBILITY,
   MOOD,
@@ -37,6 +36,7 @@ import {
   pickMobility,
   pickProfile,
 } from './customer/origins';
+import { Bill } from './customer/Bill';
 import { Struggle } from './customer/world';
 import type { CustomerOptions, CustomerWorld, Stop } from './customer/world';
 
@@ -87,10 +87,10 @@ export class Customer {
   /** Seconds left of a row with a member of staff. */
   rowing = 0;
 
-  grossRevenue = 0;
+  /** What they have paid so far, and what slipped through unpaid. */
+  readonly bill = new Bill();
   laborCost = 0;
   guardianCost = 0;
-  shrinkageCost = 0;
   abandoned = false;
   /** Why they left without paying, if they did. */
   walkedOutWhy: WalkOut | null = null;
@@ -106,8 +106,6 @@ export class Customer {
   private readonly limit: number;
   private path: Point[] = [];
   private readonly stops: Stop[];
-  /** Retail value of items that went unscanned. */
-  private unpaid = 0;
   private suspicionRolled = false;
   private dwellLeft = 0;
   private leftAt: number | null = null;
@@ -209,7 +207,7 @@ export class Customer {
   }
 
   get shrinkage(): boolean {
-    return this.shrinkageCost > 0;
+    return this.bill.shrinkageCost > 0;
   }
 
   get hasAgeRestrictedItems(): boolean {
@@ -428,12 +426,7 @@ export class Customer {
   /** Books the next item as paid for, or as shrinkage if its scan was missed. */
   recordItem(outcome: ScanOutcome): void {
     const item = this.basket[this.itemsScanned++];
-    if (outcome === ScanOutcome.ForgottenMissed) {
-      this.unpaid += item.price;
-      this.shrinkageCost += item.price * (1 - ECONOMICS.grossMargin);
-    } else {
-      this.grossRevenue += item.price;
-    }
+    this.bill.add(item, outcome === ScanOutcome.ForgottenMissed);
   }
 
   /** Decides, once per visit, whether staff stop this customer on suspicion of theft. */
@@ -447,9 +440,7 @@ export class Customer {
 
   /** Pays for anything that was missed. */
   settleUp(): void {
-    this.grossRevenue += this.unpaid;
-    this.unpaid = 0;
-    this.shrinkageCost = 0;
+    this.bill.settle();
   }
 
   waitAtGate(map: TileMap, slot: Point): void {
@@ -466,11 +457,14 @@ export class Customer {
     return {
       id: this.id,
       profile: this.profile,
-      grossRevenue: this.grossRevenue,
+      grossRevenue: this.bill.revenue,
+      goodsCost: this.bill.goodsCost,
       laborCost: this.laborCost,
       guardianCost: this.guardianCost,
       shrinkage: this.shrinkage,
-      shrinkageCost: this.shrinkageCost,
+      shrinkageCost: this.bill.shrinkageCost,
+      promoDiscount: this.bill.promoDiscount,
+      promoSupplierFunded: this.bill.promoSupplierFunded,
       queueSeconds: this.queueSeconds,
       timeInStore: (this.leftAt ?? clock) - this.enteredAt,
       servedBy: this.abandoned ? null : (this.checkout?.kind ?? null),

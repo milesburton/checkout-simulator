@@ -1,4 +1,4 @@
-import { ECONOMICS, FUEL } from '../../data';
+import { ECONOMICS, FUEL, OVERHEADS } from '../../data';
 import type { Cashier } from '../Cashier';
 import type { Checkout } from '../Checkout';
 import type { Customer } from '../Customer';
@@ -80,6 +80,9 @@ export function buildStats(sources: StatsSources): StoreStats {
 
   // Money is counted when a customer finishes paying, not when they reach the door.
   let revenue = totals.revenue + totals.deliveryRevenue;
+  let goodsCost = totals.goodsCost + totals.deliveryGoodsCost;
+  let promoDiscount = totals.promoDiscount;
+  let promoSupplierFunded = totals.promoSupplierFunded;
   let shrinkage = totals.shrinkage + totals.stolen;
   let queuing = 0;
   for (const customer of customers) {
@@ -87,8 +90,11 @@ export function buildStats(sources: StatsSources): StoreStats {
     const paid =
       customer.state === CustomerState.Leaving || customer.state === CustomerState.AtGate;
     if (!paid) continue;
-    revenue += customer.grossRevenue;
-    shrinkage += customer.shrinkageCost;
+    revenue += customer.bill.revenue;
+    goodsCost += customer.bill.goodsCost;
+    promoDiscount += customer.bill.promoDiscount;
+    promoSupplierFunded += customer.bill.promoSupplierFunded;
+    shrinkage += customer.bill.shrinkageCost;
   }
 
   const pay = wages(sources, manned.lanes);
@@ -118,6 +124,10 @@ export function buildStats(sources: StatsSources): StoreStats {
     avgTimeInStore: average(totals.timeInStore, totals.departed),
     avgQueueSeconds: average(totals.queueSeconds, totals.departed),
     totalRevenue: revenue,
+    totalGoodsCost: goodsCost,
+    totalPromoDiscount: promoDiscount,
+    totalPromoSupplierFunded: promoSupplierFunded,
+    totalOverheads: (store.clock / OVERHEADS.tradingSeconds) * OVERHEADS.dailyFixed,
     totalLaborCost: laborCost,
     totalGuardianCost: pay.guardians,
     totalSecurityCost: pay.security,
@@ -126,14 +136,17 @@ export function buildStats(sources: StatsSources): StoreStats {
     totalCommission: commission,
     totalShrinkage: shrinkage,
     netProfit:
-      revenue * ECONOMICS.grossMargin -
+      revenue -
+      goodsCost -
       laborCost -
       equipmentCost -
       shrinkage -
       commission -
       totals.binnedCost -
       incidents.writtenOffCost +
-      fuelMargin,
+      fuelMargin +
+      promoSupplierFunded -
+      (store.clock / OVERHEADS.tradingSeconds) * OVERHEADS.dailyFixed,
     interventions: sources.guardians.reduce((sum, guardian) => sum + guardian.interventions, 0),
     shelfFill: sources.shelves.fill,
     stockroomFill: sources.stockroom.fill('ambient'),
