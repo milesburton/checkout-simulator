@@ -52,6 +52,37 @@ export const OUTSIDE = {
 } as const;
 
 /**
+ * Keeping the public road clear when the car park is full: a 'Car park full' sign at the turning, and
+ * the traffic marshals who can be put on at busy times.
+ */
+export const TRAFFIC = {
+  /**
+   * Drivers who can wait for a space just inside the entrance, off the road. There is room for two
+   * beside the way in. Once they are there the sign at the turning says the car park is full.
+   */
+  waitInside: 2,
+  /** Share of drivers who turn in anyway when nobody is standing by the sign, and wait at the turning. */
+  ignoreSign: 0.3,
+  /** With fewer free spaces than this, drivers nobody directs crawl along the lanes looking for one. */
+  scarce: 12,
+  /** How fast they crawl, in tiles per second. */
+  lookingSpeed: 3,
+  /**
+   * Seconds before the driver at the front of those waiting inside notices that a space has come free,
+   * with no marshals, one at the turning, and another in the lanes who waves them straight to it.
+   */
+  noticeSpace: [
+    [5, 20],
+    [2, 8],
+    [0, 0],
+  ],
+  /** Seconds a marshal keeps waving after directing somebody. */
+  wave: 4,
+  /** Seconds for a taxi waved past a backed-up way in to go round the block and try again. */
+  roundTheBlock: 90,
+} as const;
+
+/**
  * The petrol station on the road in front of the car park. Prices, margins and rates are illustrative,
  * loosely based on a UK supermarket forecourt in 2021.
  */
@@ -73,8 +104,13 @@ export const FUEL = {
   kioskSeconds: [18, 40],
   /** Seconds to get out of the car and back in. */
   doorSeconds: 6,
-  /** Drivers waiting on the road give up after this long, in seconds. */
+  /** Drivers on their way give up after this long, in seconds, if they cannot get onto the road. */
   patience: [240, 900],
+  /**
+   * Cars that can queue on the forecourt itself, beside the kiosk. Before the queue would reach the
+   * road, staff put cones across the way in, and drivers carry on past.
+   */
+  waitOnSite: 3,
   /** A tanker is ordered below this share, and takes this long to come. */
   reorderBelow: 0.3,
   tankerDelay: [600, 1200],

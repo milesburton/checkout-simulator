@@ -39,12 +39,16 @@ export const MAX_SHELF_FILLERS = 6;
 
 export const MAX_ORDER_STAFF = 4;
 
+/** One at the turning into the car park, and one in the lanes. */
+export const MAX_MARSHALS = 2;
+
 export const DEFAULT_CONFIG: Readonly<SimConfig> = {
   customersPerMinute: 10,
   selfCheckoutRatio: 0.5,
   guardians: 1,
   shelfFillers: 2,
   orderStaff: 2,
+  marshals: 0,
   foodToGo: true,
   receiptGate: true,
   securityGuards: 1,

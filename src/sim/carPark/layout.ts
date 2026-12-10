@@ -46,6 +46,18 @@ export const CAR_PARK = {
   policeStop: { x: 30, y: MAP_HEIGHT + 4.1 },
   /** Where an ambulance pulls up, against the kerb beside the entrance and clear of its crossing. */
   ambulanceStop: { x: 0.6, y: MAP_HEIGHT + 4.1 },
+  /**
+   * Beside the way in, where drivers wait for a space off the road: the first at `head`, the next
+   * behind them.
+   */
+  waitInside: { x: LEFT + 0.75, head: MAP_HEIGHT + 36.2 },
+  /** The 'Car park full' sign, on the pavement before the turning. */
+  fullSign: { x: LEFT - 4.6, y: MAP_HEIGHT + 43.3 },
+  /** Where traffic marshals stand: at the turning, and in the way in beside the lanes. */
+  marshalPosts: [
+    { x: LEFT - 1.2, y: MAP_HEIGHT + 43.4 },
+    { x: LEFT + 0.5, y: MAP_HEIGHT + 28.5 },
+  ],
   /** Before the turning into the car park, so a bus holds up whoever wants to turn in. */
   busStop: { x: -27, y: MAP_HEIGHT + 45.8 },
   /** Just ahead of where the bus stops, so that its front door opens beside the queue. */
@@ -65,8 +77,9 @@ export const CAR_PARK = {
     top: MAP_HEIGHT + 21,
     entryX: -60,
     exitX: -40,
-    /** Where the first car in the queue waits on the road. */
-    queueX: -64,
+    /** Drivers queue in a line beside the kiosk, off the road, the first at `waitHead`. */
+    waitX: -65.5,
+    waitHead: MAP_HEIGHT + 29,
     /** Lanes beside the pump islands, and the two pumps along each. The far one fills first. */
     pumpLanes: [MAP_HEIGHT + 29, MAP_HEIGHT + 33.5, MAP_HEIGHT + 36, MAP_HEIGHT + 40.5],
     pumpXs: [-46, -53],
@@ -89,7 +102,10 @@ export const PATH_ENDS = { left: -60, right: 110 };
 /** Line people walk along in front of the store. */
 export const PATH_Y = MAP_HEIGHT + 2.4;
 
-/** Where drivers stop if the car park is full, with everybody behind them held up too. */
+/**
+ * Where drivers stop if the car park is full and they wait at the turning anyway, with everybody
+ * behind them held up too.
+ */
 export const SPACE_QUEUE: Point = { x: WAY_IN - 5, y: NEAR_LANE };
 /** Footpath from the bus stop, beside the car park. */
 export const BUS_PATH = { x: LEFT - 2, y: CAR_PARK.road.top - 0.9 };

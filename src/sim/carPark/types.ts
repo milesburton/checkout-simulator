@@ -102,3 +102,20 @@ export interface Street {
   newVehicle(kind: VehicleKind): Vehicle;
   newWalker(visitor: Pick<Visitor, 'id' | 'profile'>, from: Point, load: Load): Walker;
 }
+
+/** What the turning into the car park needs from it. */
+export interface Parking {
+  /** The store clock at the last update. */
+  readonly now: number;
+  readonly vehicles: readonly Vehicle[];
+  /** Spaces a vehicle of this kind could have now. */
+  freeSpaces(kind: VehicleKind): number;
+  /** Picks one of them, or null if there are none. */
+  freeBay(kind: VehicleKind): number | null;
+  /** Counts down to a driver giving up on the store. Returns true when they do. */
+  losesPatience(car: Vehicle, dt: number): boolean;
+  /** The driver is not coming after all. */
+  lose(car: Vehicle): void;
+  /** Sent on past, to come back round to the turning in a while. */
+  goRound(vehicle: Vehicle, seconds: number): void;
+}

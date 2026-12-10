@@ -1,6 +1,7 @@
 import {
   MAX_GUARDIANS,
   MAX_INCIDENT_CHANCE,
+  MAX_MARSHALS,
   MAX_ORDER_STAFF,
   MAX_SECURITY_GUARDS,
   MAX_SHELF_FILLERS,
@@ -16,6 +17,7 @@ export function sanitise(config: SimConfig): SimConfig {
     guardians: clamp(Math.round(config.guardians), 0, MAX_GUARDIANS),
     shelfFillers: clamp(Math.round(config.shelfFillers), 0, MAX_SHELF_FILLERS),
     orderStaff: clamp(Math.round(config.orderStaff), 0, MAX_ORDER_STAFF),
+    marshals: clamp(Math.round(config.marshals), 0, MAX_MARSHALS),
     foodToGo: config.foodToGo,
     receiptGate: config.receiptGate,
     securityGuards: clamp(Math.round(config.securityGuards), 0, MAX_SECURITY_GUARDS),

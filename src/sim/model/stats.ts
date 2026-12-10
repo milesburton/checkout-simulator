@@ -53,9 +53,18 @@ export interface TrafficStats {
   /** Drivers who have parked, and the average seconds they were held up on the way. */
   parked: number;
   avgDelaySeconds: number;
-  /** Drivers waiting for a space now, and those who gave up. */
+  /** Drivers waiting for a space now, and those who gave up after waiting. */
   waiting: number;
   turnedAway: number;
+  /** Drivers who saw the 'Car park full' sign and drove on past. Lost customers too. */
+  drovePast: number;
+  /** Average seconds from reaching the turning to being parked, including any wait for a space. */
+  avgParkingSeconds: number;
+  /** Cars waiting on the public road to turn off it, for a space or for fuel: now, and the most. */
+  roadQueue: number;
+  longestRoadQueue: number;
+  /** Whether the sign at the turning says the car park is full. */
+  full: boolean;
   /** People who have gone home by bus and by taxi. */
   tookBus: number;
   tookTaxi: number;
@@ -72,6 +81,8 @@ export interface WageStats {
   orders: number;
   /** The cashier in the petrol station kiosk. */
   forecourt: number;
+  /** Traffic marshals in the car park, at the shop-floor rate. */
+  marshals: number;
 }
 
 /** Where the trading day has got to. */
@@ -138,10 +149,14 @@ export interface FuelStats {
   sales: number;
   /** Fuel margin less the kiosk cashier's pay. Included in net profit. */
   profit: number;
-  /** Cars queuing on the road and in the forecourt now, including any still out of sight. */
+  /** Cars queuing on the forecourt now, and any on their way to it, including some out of sight. */
   queue: number;
-  /** Drivers who gave up on the queue, or were sent away because the tanks were dry. */
+  /** Drivers who gave up on getting here, or were sent away because the tanks were dry. */
   turnedAway: number;
+  /** Drivers who found the way in coned off because the forecourt was full, and carried on past. */
+  closedOut: number;
+  /** Whether the way in is coned off now. */
+  closed: boolean;
   /** Share of the underground tanks that is full, 0 to 1. */
   tankFill: number;
   dry: boolean;

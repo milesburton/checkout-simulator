@@ -67,6 +67,7 @@ function wages(sources: StatsSources, mannedLanes: number) {
     warehouse: (backOfHouse.workers.length - fillers) * hours * ECONOMICS.warehousePerHour,
     orders: orderDesk.staff.length * hours * ECONOMICS.shopFloorPerHour,
     forecourt: forecourt.wages,
+    marshals: store.carPark.turning.marshals.wages(store.clock),
   };
 }
 
@@ -98,7 +99,8 @@ export function buildStats(sources: StatsSources): StoreStats {
     pay.security +
     pay.warehouse +
     pay.orders +
-    pay.forecourt;
+    pay.forecourt +
+    pay.marshals;
   const fuel = sources.forecourt.stats();
   const fuelMargin = fuel.litres * FUEL.marginPerLitre;
   const equipmentCost = self.lanes * hours * ECONOMICS.selfCheckoutPerHour;
@@ -146,6 +148,11 @@ export function buildStats(sources: StatsSources): StoreStats {
       avgDelaySeconds: average(carPark.delaySeconds, carPark.parked),
       waiting: carPark.waitingForSpace,
       turnedAway: carPark.turnedAway,
+      drovePast: carPark.turning.drovePast,
+      avgParkingSeconds: average(carPark.turning.parkingSeconds, carPark.turning.parkedHere),
+      roadQueue: carPark.turning.queueOnRoad(carPark.offRoad),
+      longestRoadQueue: carPark.longestRoadQueue,
+      full: carPark.turning.full,
       tookBus: carPark.tookBus,
       tookTaxi: carPark.tookTaxi,
     },
