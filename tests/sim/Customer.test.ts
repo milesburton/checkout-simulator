@@ -197,7 +197,7 @@ describe('scan events', () => {
     expect(customer.shrinkage).toBe(false);
     customer.recordItem(ScanOutcome.ForgottenMissed);
     expect(customer.shrinkage).toBe(true);
-    expect(customer.grossRevenue).toBe(first.price);
-    expect(customer.shrinkageCost).toBeCloseTo(second.price * (1 - ECONOMICS.grossMargin));
+    expect(customer.bill.revenue).toBe(first.price);
+    expect(customer.bill.shrinkageCost).toBeCloseTo(second.price * (1 - ECONOMICS.grossMargin));
   });
 });

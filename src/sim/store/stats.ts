@@ -87,8 +87,8 @@ export function buildStats(sources: StatsSources): StoreStats {
     const paid =
       customer.state === CustomerState.Leaving || customer.state === CustomerState.AtGate;
     if (!paid) continue;
-    revenue += customer.grossRevenue;
-    shrinkage += customer.shrinkageCost;
+    revenue += customer.bill.revenue;
+    shrinkage += customer.bill.shrinkageCost;
   }
 
   const pay = wages(sources, manned.lanes);
