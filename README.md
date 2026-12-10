@@ -10,10 +10,11 @@ customer satisfaction.
 
 ![The whole store mid-run: settings on the left, the isometric store, car park and road on the right](docs/screenshots/overview.png)
 
-Choose a mix of manned and self-service checkouts, staffing levels, opening hours, season and events,
-then watch a whole trading day: from an empty store with a line at the door, through the lunchtime
-and after-work rushes, to closing time. The panel tracks revenue, labour, shrinkage, net profit,
-customer mood and how many customers would not come back.
+Choose a mix of manned and self-service checkouts, staffing levels (including up to two traffic
+marshals in the car park), opening hours, season and events, then watch a whole trading day: from
+an empty store with a line at the door, through the lunchtime and after-work rushes, to closing
+time. The panel tracks revenue, labour, shrinkage, net profit, customer mood and how many
+customers would not come back.
 
 > **Vibe coded.** This project was built almost entirely by an AI coding assistant (Claude Code)
 > working from plain-English direction. Tests and CI check it, but no person wrote most of the code
@@ -52,7 +53,19 @@ customer mood and how many customers would not come back.
   closed. The rate and the response times are illustrative.
 - **Operations:** shelf stock, shelf fillers, deliveries, staff breaks, theft and security. Shelf
   fillers are the same in every setup; cashiers also fill shelves in quiet spells.
-- **Surroundings:** a shared road, car park, buses, taxis and a petrol station.
+- **Getting there:** a shared road with through traffic, buses and taxis, and a car park with one way
+  in. Drivers who find no space can wait just inside the entrance, off the road; once there is no room
+  even for that, a 'Car park full' sign at the turning is lit and arriving drivers drive on past. They
+  are lost customers, counted apart from those who gave up after waiting. Unattended, a few drivers
+  ignore the sign and wait at the turning, so traffic has to pull round them, and drivers who are not
+  directed crawl along the lanes looking for a space when few are left. Traffic marshals (0 to 2,
+  paid at the shop-floor rate) hold the turning so nobody waits on the road, send taxis round the block
+  rather than into a backed-up way in, tell drivers where the spaces are and, with a second marshal in
+  the lanes, wave the next driver to a space as soon as it comes free. The panel shows the queue on the
+  road now and at its longest, and the time from the turning to a space.
+- **Petrol station:** drivers queue on the forecourt beside the kiosk, never on the road. Before the
+  queue would reach the road, staff put cones across the way in with a 'Forecourt full' board, and
+  drivers carry on past; they are counted apart from those who gave up or found the tanks dry.
 - **Conditions:** weather, Christmas trading, panic buying (with suppliers rationing toilet roll) and
   a fuel crisis, with optional purchase limits.
 - **Incidents:** five kinds of disruption, each testing self-checkouts in a different way. Choose
@@ -87,6 +100,8 @@ customer mood and how many customers would not come back.
 | ![The petrol station during a fuel crisis, with a tanker unloading](docs/screenshots/petrol-crisis.png)           | ![Wheelchair, pushchair and mobility scooter users](docs/screenshots/mobility.png)                       |
 | **Taken ill**                                                                                                     | **The ambulance**                                                                                        |
 | ![Two paramedics treating a guardian who collapsed near the self-checkouts](docs/screenshots/paramedics.png)      | ![Paramedics with a stretcher beside the ambulance outside the entrance](docs/screenshots/ambulance.png) |
+| **Car park full**                                                                                                 | **Forecourt full**                                                                                       |
+| ![The 'Car park full' sign lit, with traffic marshals waving cars on](docs/screenshots/traffic-marshal.png)       | ![Cones across the forecourt entrance while drivers carry on past](docs/screenshots/forecourt-full.png)  |
 
 | Power cut                                                                                                 | Card payments down                                                                                 |
 | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
