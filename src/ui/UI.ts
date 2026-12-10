@@ -17,6 +17,7 @@ import { element, setText } from './panel/format';
 import { buildLegend } from './panel/legend';
 import { SettingsForm } from './panel/SettingsForm';
 import { StatsPanel } from './panel/StatsPanel';
+import { Demo, DEMO_PAUSE_SECONDS, DEMO_SPEED } from './Demo';
 import { Renderer } from './Renderer';
 import { Sound } from './Sound';
 
@@ -37,6 +38,7 @@ export class UI {
   private time = 0;
   private readonly feed = element('feed', HTMLOListElement);
   private readonly summary: DaySummary;
+  private readonly demo: Demo;
   private viewport: Viewport = { width: 1, height: 1 };
   private pointer: Point | null = null;
 
@@ -56,11 +58,31 @@ export class UI {
     this.panel = new StatsPanel(store);
     this.summary = new DaySummary(document.body, () => {
       this.feed.replaceChildren();
+      this.demo.cancel();
       store.reset(this.settings.read());
       this.setPaused(false);
     });
+    this.demo = new Demo(
+      store,
+      (active) => {
+        const btn = element('demo', HTMLButtonElement);
+        btn.setAttribute('aria-pressed', String(active));
+        btn.textContent = active ? 'Demo on' : 'Demo';
+        if (active) {
+          this.speed = DEMO_SPEED;
+          this.settings.inputs.speed.value = String(DEMO_SPEED);
+          this.showSettings();
+        }
+      },
+      () => {
+        this.summary.dismiss();
+        this.feed.replaceChildren();
+      },
+    );
     store.events.on('notice', ({ text, clock }) => this.addNotice(text, clock));
-    store.events.on('finished', (stats) => this.summary.show(stats));
+    store.events.on('finished', (stats) => {
+      this.summary.show(stats, this.demo.active ? DEMO_PAUSE_SECONDS : undefined);
+    });
 
     this.bindControls();
     this.bindCamera();
@@ -117,6 +139,7 @@ export class UI {
     element('pause', HTMLButtonElement).addEventListener('click', () =>
       this.setPaused(!this.paused),
     );
+    element('demo', HTMLButtonElement).addEventListener('click', () => this.demo.toggle());
     const mute = element('mute', HTMLButtonElement);
     mute.addEventListener('click', () => {
       this.sound.muted = !this.sound.muted;
