@@ -48,3 +48,28 @@ export const RETURN_BUSINESS = {
   /** How many more visits a year a typical customer would have made. */
   visitsPerYear: 26,
 } as const;
+
+/**
+ * Fixed costs that run regardless of how busy the store is. These cover staff not on the shop floor
+ * (managers, HR, finance, IT), rent and rates, energy, and central/distribution costs. They accrue
+ * pro-rata over the trading day.
+ *
+ * Calibrated so a normal, fully-staffed day lands around a 4% net margin — in line with a large UK
+ * supermarket's adjusted operating profit. Illustrative figures.
+ */
+export const OVERHEADS = {
+  /** Seconds in the trading day these costs are spread across. */
+  tradingSeconds: 14 * 3600,
+  /**
+   * Total fixed cost per trading day. Broken down roughly as:
+   *   - Other staff (managers, back-office, HR, IT): £18,000
+   *     (makes up for the gap between animated staff wages and the ~12% of sales typical of a UK
+   *     large supermarket; animated staff cover only the visible shop floor team)
+   *   - Rent, rates and energy: £8,500
+   *   - Distribution and central overheads: £3,500
+   *
+   * Calibrated so a fully-staffed normal day lands around 4% net margin — in line with a
+   * large UK supermarket's adjusted operating profit. Illustrative figures.
+   */
+  dailyFixed: 30000,
+} as const;

@@ -233,6 +233,7 @@ export class OrderDesk implements OrderWorld {
       if (courier.collected) {
         totals.collected++;
         totals.deliveryRevenue += courier.orderValue;
+        totals.deliveryGoodsCost += courier.orderCost;
       } else {
         totals.cancelled++;
         this.cancel(courier);

@@ -21,6 +21,9 @@ export function recordDeparture(
   totals.timeInStore += metrics.timeInStore;
   totals.queueSeconds += metrics.queueSeconds;
   totals.revenue += metrics.grossRevenue;
+  totals.goodsCost += metrics.goodsCost;
+  totals.promoDiscount += metrics.promoDiscount;
+  totals.promoSupplierFunded += metrics.promoSupplierFunded;
   totals.shrinkage += metrics.shrinkageCost;
   totals.moodOnLeaving += metrics.mood;
   if (metrics.wontReturn) {

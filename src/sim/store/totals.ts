@@ -36,6 +36,7 @@ export interface Totals {
   cancelled: number;
   courierWait: number;
   deliveryRevenue: number;
+  deliveryGoodsCost: number;
   orderItemsMissing: number;
   orderReadySeconds: number;
   ordersReady: number;
@@ -66,6 +67,9 @@ export interface Totals {
   timeInStore: number;
   queueSeconds: number;
   revenue: number;
+  goodsCost: number;
+  promoDiscount: number;
+  promoSupplierFunded: number;
   shrinkage: number;
   lanes: Record<CheckoutKind, LaneTotals>;
 }
@@ -102,6 +106,7 @@ export function emptyTotals(): Totals {
     orderReadySeconds: 0,
     ordersReady: 0,
     deliveryRevenue: 0,
+    deliveryGoodsCost: 0,
     rows: 0,
     stormedOut: 0,
     mobilityCustomers: 0,
@@ -129,6 +134,9 @@ export function emptyTotals(): Totals {
     timeInStore: 0,
     queueSeconds: 0,
     revenue: 0,
+    goodsCost: 0,
+    promoDiscount: 0,
+    promoSupplierFunded: 0,
     shrinkage: 0,
     lanes: {
       [CheckoutKind.Self]: { served: 0, queueSeconds: 0 },

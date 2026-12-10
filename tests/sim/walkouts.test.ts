@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   CATALOG,
   DEFAULT_CONFIG,
-  ECONOMICS,
   GO_BACKS,
   QUEUE,
   STOCK,
@@ -189,8 +188,8 @@ describe('go-backs', () => {
     const { returned, binned, cost } = clearUp(goBack, store);
     expect(returned).toBe(2);
     expect(binned).toBe(2);
-    const wasted = items.slice(2).reduce((sum, each) => sum + each.price, 0);
-    expect(cost).toBeCloseTo(wasted * (1 - ECONOMICS.grossMargin));
+    const wasted = items.slice(2).reduce((sum, each) => sum + each.cost, 0);
+    expect(cost).toBeCloseTo(wasted);
     expect(groceryShelves.reduce((sum, shelf) => sum + shelf.stock, 0)).toBe(2);
   });
 

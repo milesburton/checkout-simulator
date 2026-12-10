@@ -1,4 +1,4 @@
-import { CATALOG, ECONOMICS, THEFT, TIMING } from '../data';
+import { CATALOG, THEFT, TIMING } from '../data';
 import { LAYOUT } from '../tileMap';
 import type { Tile, TileMap } from '../tileMap';
 import { followPath, randomChoice, randomInt, randomRange } from '../utils';
@@ -19,10 +19,8 @@ export interface ThiefWorld {
 const TARGETS = [Category.Alcohol, Category.Alcohol, Category.Chilled, Category.Household];
 
 function averageCost(category: Category): number {
-  const prices = CATALOG.filter((item) => item.category === category).map((item) => item.price);
-  return (
-    (prices.reduce((sum, price) => sum + price, 0) / prices.length) * (1 - ECONOMICS.grossMargin)
-  );
+  const items = CATALOG.filter((item) => item.category === category);
+  return items.reduce((sum, item) => sum + item.cost, 0) / items.length;
 }
 
 export class Thief {

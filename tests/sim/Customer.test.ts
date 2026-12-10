@@ -106,9 +106,11 @@ describe('state machine', () => {
 
     const total = customer.basket.reduce((sum, item) => sum + item.price, 0);
     const metrics = customer.metrics(clock + 500);
-    expect(metrics.grossRevenue + metrics.shrinkageCost / (1 - ECONOMICS.grossMargin)).toBeCloseTo(
-      total,
-    );
+    // Revenue may be below total price if items are on promotion; it should not exceed it.
+    expect(metrics.grossRevenue).toBeGreaterThan(0);
+    expect(metrics.grossRevenue).toBeLessThanOrEqual(total + 0.01);
+    expect(metrics.goodsCost).toBeGreaterThan(0);
+    expect(metrics.goodsCost).toBeLessThan(metrics.grossRevenue);
     expect(metrics.laborCost).toBeGreaterThan(0);
     expect(metrics.timeInStore).toBeCloseTo(clock);
     expect(metrics.servedBy).toBe(CheckoutKind.Manned);
@@ -198,6 +200,6 @@ describe('scan events', () => {
     customer.recordItem(ScanOutcome.ForgottenMissed);
     expect(customer.shrinkage).toBe(true);
     expect(customer.bill.revenue).toBe(first.price);
-    expect(customer.bill.shrinkageCost).toBeCloseTo(second.price * (1 - ECONOMICS.grossMargin));
+    expect(customer.bill.shrinkageCost).toBeCloseTo(second.cost);
   });
 });

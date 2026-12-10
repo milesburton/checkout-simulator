@@ -3,7 +3,6 @@ import {
   CATALOG,
   CHECKOUT_FAULT,
   CYBER_ATTACK,
-  ECONOMICS,
   POWER_CUT,
 } from '../../data';
 import { createRng, randomInt } from '../../utils';
@@ -63,8 +62,7 @@ const CASH_SEED = 0x1b873593;
 const FAULT_SEED = 0x5bd1e995;
 
 const FROZEN = CATALOG.filter((item) => item.category === Category.Frozen);
-const FROZEN_COST =
-  (FROZEN.reduce((sum, item) => sum + item.price, 0) / FROZEN.length) * (1 - ECONOMICS.grossMargin);
+const FROZEN_COST = FROZEN.reduce((sum, item) => sum + item.cost, 0) / FROZEN.length;
 
 /**
  * Incidents: card payments failing, a cyber attack, a power cut or a freezer failure, each for a

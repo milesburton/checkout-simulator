@@ -14,9 +14,12 @@ export class StatsPanel {
   private readonly stats = {
     profit: element('stat-profit', HTMLElement),
     revenue: element('stat-revenue', HTMLElement),
+    goodsCost: element('stat-goods-cost', HTMLElement),
     labour: element('stat-labour', HTMLElement),
+    overheads: element('stat-overheads', HTMLElement),
     equipment: element('stat-equipment', HTMLElement),
     shrinkage: element('stat-shrinkage', HTMLElement),
+    promos: element('stat-promos', HTMLElement),
     customers: element('stat-customers', HTMLElement),
     inStore: element('stat-in-store', HTMLElement),
     queuing: element('stat-queuing', HTMLElement),
@@ -133,9 +136,13 @@ export class StatsPanel {
     setText(this.stats.profit, pounds.format(stats.netProfit));
     this.stats.profit.classList.toggle('negative', stats.netProfit < 0);
     setText(this.stats.revenue, pounds.format(stats.totalRevenue));
+    setText(this.stats.goodsCost, pounds.format(stats.totalGoodsCost));
     setText(this.stats.labour, pounds.format(stats.totalLaborCost));
+    setText(this.stats.overheads, pounds.format(stats.totalOverheads));
     setText(this.stats.equipment, pounds.format(stats.totalEquipmentCost));
     setText(this.stats.shrinkage, poundsAndPence.format(stats.totalShrinkage));
+    const netPromo = stats.totalPromoDiscount - stats.totalPromoSupplierFunded;
+    setText(this.stats.promos, `−${poundsAndPence.format(netPromo)} (${poundsAndPence.format(stats.totalPromoSupplierFunded)} from suppliers)`);
     setText(this.stats.customers, String(stats.totalCustomers));
     setText(this.stats.inStore, String(stats.customersInStore));
     setText(this.stats.queuing, String(stats.customersQueuing));

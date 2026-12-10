@@ -1,4 +1,4 @@
-import { ECONOMICS, GO_BACKS, STAFF, STOCK } from '../data';
+import { GO_BACKS, STAFF, STOCK } from '../data';
 import { LAYOUT } from '../tileMap';
 import type { Tile, TileMap } from '../tileMap';
 import { followPath } from '../utils';
@@ -146,10 +146,7 @@ export class GoBackRun implements StaffJob {
         sign: 'Binning',
         shelf: null,
         done: () => {
-          const cost = binned.reduce(
-            (sum, item) => sum + item.price * (1 - ECONOMICS.grossMargin),
-            0,
-          );
+          const cost = binned.reduce((sum, item) => sum + item.cost, 0);
           this.load -= binned.length;
           this.report.binned(binned.length, cost);
         },
