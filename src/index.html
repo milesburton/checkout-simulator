@@ -46,10 +46,9 @@
           <label for="incident-hours">Incident lasts</label>
           <select id="incident-hours"></select>
         </div>
-        <label class="check">
-          <input type="checkbox" id="random-incidents" />
-          Random incidents now and then
-        </label>
+        <label for="incident-chance">Chance of an incident on any given day</label>
+        <output for="incident-chance" id="incident-chance-value"></output>
+        <input type="range" id="incident-chance" min="0" max="95" step="5" />
 
         <label for="customers-per-minute">Customers per minute at the busiest time</label>
         <output for="customers-per-minute" id="customers-per-minute-value"></output>

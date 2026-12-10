@@ -36,7 +36,7 @@ export class SettingsForm {
     purchaseLimit: element('purchase-limit', HTMLInputElement),
     fuelLimit: element('fuel-limit', HTMLInputElement),
     changeableWeather: element('changeable-weather', HTMLInputElement),
-    randomIncidents: element('random-incidents', HTMLInputElement),
+    incidentChance: element('incident-chance', HTMLInputElement),
     deliveriesPerHour: element('deliveries', HTMLInputElement),
     lorriesPerHour: element('lorries', HTMLInputElement),
     speed: element('speed', HTMLInputElement),
@@ -86,7 +86,7 @@ export class SettingsForm {
       ...INCIDENT_LENGTHS.map(([hours, text]) => new Option(text, String(hours))),
     );
     this.choices.incidentHours.value = String(config.incidentHours);
-    inputs.randomIncidents.checked = config.randomIncidents;
+    inputs.incidentChance.value = String(Math.round(config.incidentChance * 100));
     this.choices.weather.value = config.weather;
     this.choices.season.value = config.season;
     inputs.speed.max = String(MAX_SPEED);
@@ -115,7 +115,7 @@ export class SettingsForm {
       incidentAt:
         this.choices.incidentAt.value === '' ? null : Number(this.choices.incidentAt.value),
       incidentHours: Number(this.choices.incidentHours.value),
-      randomIncidents: this.inputs.randomIncidents.checked,
+      incidentChance: this.inputs.incidentChance.valueAsNumber / 100,
       opensAt: this.inputs.opensAt.valueAsNumber,
       closesAt: this.inputs.closesAt.valueAsNumber,
     };
@@ -147,6 +147,8 @@ export class SettingsForm {
       next.orderStaff === 0 ? 'None: guardians hand over' : String(next.orderStaff),
     );
     show(this.inputs.securityGuards, String(next.securityGuards));
+    const chance = Math.round(next.incidentChance * 100);
+    show(this.inputs.incidentChance, chance === 0 ? 'Never' : `${chance}% of days`);
     show(this.inputs.opensAt, clockFace(next.opensAt * 3600));
     show(this.inputs.closesAt, clockFace(next.closesAt * 3600));
     show(this.inputs.speed, speed === 1 ? 'Real time' : `${speed}×`);

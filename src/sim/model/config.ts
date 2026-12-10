@@ -31,8 +31,11 @@ export interface SimConfig {
    */
   incidentAt: number | null;
   incidentHours: number;
-  /** Whether incidents also happen now and then, at a low rate picked from the seed. */
-  randomIncidents: boolean;
+  /**
+   * The chance, from 0 to 1, that any given trading day has at least one incident at random, on
+   * top of any chosen as the event. 0 for none.
+   */
+  incidentChance: number;
   /** Whether hoarded products are rationed. */
   purchaseLimit: boolean;
   /** Whether each driver may only buy so much fuel. */

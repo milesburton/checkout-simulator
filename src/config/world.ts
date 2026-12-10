@@ -56,7 +56,7 @@ export const DEFAULT_CONFIG: Readonly<SimConfig> = {
   event: StoreEvent.None,
   incidentAt: 11,
   incidentHours: 2,
-  randomIncidents: false,
+  incidentChance: 0,
   purchaseLimit: false,
   fuelLimit: false,
   opensAt: 7,

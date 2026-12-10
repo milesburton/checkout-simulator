@@ -12,18 +12,24 @@ export const EVENT_INCIDENTS: Readonly<Partial<Record<StoreEvent, Incident>>> = 
   [StoreEvent.CyberAttack]: Incident.CyberAttack,
   [StoreEvent.PowerCut]: Incident.PowerCut,
   [StoreEvent.FreezerFailure]: Incident.FreezerFailure,
+  [StoreEvent.CheckoutFault]: Incident.CheckoutFault,
 };
 
-/** With random incidents switched on. */
+/** The most that the chance of an incident on a given day can be set to. */
+export const MAX_INCIDENT_CHANCE = 0.95;
+
+/** Incidents at random, when there is a chance of them. */
 export const RANDOM_INCIDENTS = {
-  /** Incidents per hour that the store is open: about one every three long trading days. */
-  perHour: 0.02,
-  /** How likely each kind is, relative to the others. */
+  /**
+   * How likely each kind is, relative to the others. Self-checkouts and freezers break down far more
+   * often than card networks fail, and power cuts and cyber attacks are rarer still.
+   */
   weights: {
-    [Incident.CardOutage]: 3,
+    [Incident.CheckoutFault]: 6,
     [Incident.FreezerFailure]: 3,
-    [Incident.PowerCut]: 2,
-    [Incident.CyberAttack]: 1,
+    [Incident.CardOutage]: 2,
+    [Incident.PowerCut]: 1,
+    [Incident.CyberAttack]: 0.5,
   } as Readonly<Record<Incident, number>>,
   /** Hours that each kind lasts. A cyber attack usually outlasts the day. */
   hours: {
@@ -31,6 +37,7 @@ export const RANDOM_INCIDENTS = {
     [Incident.CyberAttack]: [4, 16],
     [Incident.PowerCut]: [0.5, 3],
     [Incident.FreezerFailure]: [1, 3],
+    [Incident.CheckoutFault]: [0.5, 3],
   } as Readonly<Record<Incident, readonly [number, number]>>,
 } as const;
 
@@ -55,4 +62,9 @@ export const CYBER_ATTACK = {
 export const POWER_CUT = {
   /** Seconds the freezers keep food frozen without power. After that, it is all thrown away. */
   freezersHold: 5400,
+} as const;
+
+/** Self-checkouts that break down together, waiting for an engineer. */
+export const CHECKOUT_FAULT = {
+  machines: [1, 3],
 } as const;

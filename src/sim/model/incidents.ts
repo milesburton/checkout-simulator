@@ -9,6 +9,8 @@ export enum Incident {
   PowerCut = 'Power cut',
   /** The frozen food cabinets fail: their stock is thrown away and the aisle closed. */
   FreezerFailure = 'Freezer failure',
+  /** A few self-checkouts break down and wait for an engineer. */
+  CheckoutFault = 'Self-checkout fault',
 }
 
 /** One incident: what it was, and from when to when, in seconds since the start of the run. */

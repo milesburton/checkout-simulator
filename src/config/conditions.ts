@@ -126,6 +126,7 @@ export const EVENTS: Readonly<Record<StoreEvent, Effects>> = {
   [StoreEvent.CyberAttack]: {},
   [StoreEvent.PowerCut]: {},
   [StoreEvent.FreezerFailure]: {},
+  [StoreEvent.CheckoutFault]: {},
   // Offices are empty, so few come for lunch. Everybody else stocks up.
   // People save what fuel they have and walk or take the bus instead.
   [StoreEvent.PetrolCrisis]: {

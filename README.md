@@ -49,9 +49,12 @@ customer mood and how many customers would not come back.
 - **Surroundings:** a shared road, car park, buses, taxis and a petrol station.
 - **Conditions:** weather, Christmas trading, panic buying (with suppliers rationing toilet roll) and
   a fuel crisis, with optional purchase limits.
-- **Incidents:** four kinds of disruption, each testing self-checkouts in a different way. Choose
-  one as the event, with a start time (or one picked from the seed) and how long it lasts, or switch
-  on random incidents, which happen now and then at a low seeded rate. With neither, nothing changes.
+- **Incidents:** five kinds of disruption, each testing self-checkouts in a different way. Choose
+  one as the event, with a start time (or one picked from the seed) and how long it lasts, or set the
+  chance of an incident on any given day. Random incidents are weighted to how often they happen:
+  self-checkout faults most, then freezer failures and card outages, and power cuts and cyber attacks
+  rarely. The chance is 0 by default, and with no incident nothing changes.
+  - _Self-checkout fault:_ one to three self-checkouts break down until an engineer fixes them.
   - _Card payments down:_ only cash is taken. Most self-checkouts cannot take cash, so they stop
     (a quarter do, by default); tills keep going but take longer to pay at. Customers without cash
     leave their shopping. In July 2024 the CrowdStrike outage disrupted card payments at UK

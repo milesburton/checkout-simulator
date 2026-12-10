@@ -1,4 +1,4 @@
-import { EVENT_INCIDENTS, RANDOM_INCIDENTS } from '../../data';
+import { EVENT_INCIDENTS, MAX_INCIDENT_CHANCE, RANDOM_INCIDENTS } from '../../data';
 import { createRng, randomExponential, randomRange, weightedChoice } from '../../utils';
 import { runStart, tradingSeconds } from '../day';
 import { Incident } from '../types';
@@ -13,6 +13,15 @@ const RANDOM_SEED = 0x2f9be6cd;
  * the event starts when the settings say (or at a time picked from the seed), and random ones follow
  * the seed at a low rate. One incident at a time: any that would start during another is dropped.
  */
+/**
+ * Incidents an hour while open, so that a day has at least one with the given chance. With a Poisson
+ * process the chance of none is e^(-rate × hours).
+ */
+export function incidentRate(chance: number, openHours: number): number {
+  if (chance <= 0 || openHours <= 0) return 0;
+  return -Math.log(1 - Math.min(chance, MAX_INCIDENT_CHANCE)) / openHours;
+}
+
 export function planIncidents(config: SimConfig): IncidentSpell[] {
   const start = runStart(config);
   const opening = config.opensAt * 3600 - start;
@@ -29,13 +38,14 @@ export function planIncidents(config: SimConfig): IncidentSpell[] {
     if (at < closing) spells.push({ kind: chosen, from: at, to: at + length });
   }
 
-  if (config.randomIncidents) {
+  const rate = incidentRate(config.incidentChance, (closing - opening) / 3600);
+  if (rate > 0) {
     const rng = createRng(config.seed ^ RANDOM_SEED);
     const kinds = Object.values(Incident).map(
       (kind) => [kind, RANDOM_INCIDENTS.weights[kind]] as const,
     );
     for (let at = opening; ;) {
-      at += randomExponential(rng, 3600 / RANDOM_INCIDENTS.perHour);
+      at += randomExponential(rng, 3600 / rate);
       if (at >= closing) break;
       const kind = weightedChoice(rng, kinds);
       const hours = randomRange(rng, ...RANDOM_INCIDENTS.hours[kind]);

@@ -17,6 +17,7 @@ const BANNERS: Readonly<Record<Incident, string>> = {
   [Incident.CyberAttack]: 'Systems down: no deliveries or app orders',
   [Incident.PowerCut]: 'Power cut: store closed',
   [Incident.FreezerFailure]: 'Freezer failure: frozen aisle closed',
+  [Incident.CheckoutFault]: 'Self-checkouts out of order: engineer called',
 };
 
 /** Hazard tape across the top of every fixture that is out of order. */

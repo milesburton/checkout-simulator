@@ -1,4 +1,13 @@
-import { CARD_OUTAGE, CATALOG, CYBER_ATTACK, ECONOMICS, POWER_CUT } from '../../data';
+import {
+  CARD_OUTAGE,
+  CATALOG,
+  CHECKOUT_FAULT,
+  CYBER_ATTACK,
+  ECONOMICS,
+  POWER_CUT,
+} from '../../data';
+import { createRng, randomInt } from '../../utils';
+import type { Rng } from '../../utils';
 import type { Tile } from '../../tileMap';
 import type { Checkout } from '../Checkout';
 import type { Conditions } from '../conditions';
@@ -43,10 +52,15 @@ const NEWS: Readonly<Record<Incident, { starts: string; ends: string }>> = {
     starts: 'The frozen food cabinets have failed: the aisle is closed and the stock thrown away',
     ends: 'The freezers are fixed and the frozen aisle has reopened',
   },
+  [Incident.CheckoutFault]: {
+    starts: 'Self-checkouts have broken down: an engineer has been called',
+    ends: 'The engineer has fixed the self-checkouts',
+  },
 };
 
 /** Separate from everything else, so who carries cash changes nothing else about anybody. */
 const CASH_SEED = 0x1b873593;
+const FAULT_SEED = 0x5bd1e995;
 
 const FROZEN = CATALOG.filter((item) => item.category === Category.Frozen);
 const FROZEN_COST =
@@ -69,12 +83,15 @@ export class Incidents {
   private written = { items: 0, cost: 0 };
   /** Whether the freezers have already warmed up in the current power cut. */
   private thawed = false;
+  /** Which self-checkouts break down. */
+  private readonly faultRng: Rng;
 
   constructor(
     private readonly store: StoreContext,
     private readonly deps: IncidentDeps,
   ) {
     this.planned = planIncidents(store.config);
+    this.faultRng = createRng(store.config.seed ^ FAULT_SEED);
     const attacks = this.planned.filter(({ kind }) => kind === Incident.CyberAttack);
     if (attacks.length > 0) {
       deps.orders.offlineAt = (clock) =>
@@ -165,6 +182,9 @@ export class Incidents {
         for (const shelf of this.frozenShelves()) shelf.outOfOrder = true;
         this.writeOffFrozen();
         break;
+      case Incident.CheckoutFault:
+        this.breakDown();
+        break;
     }
   }
 
@@ -200,6 +220,16 @@ export class Incidents {
     if (kind === Incident.PowerCut && warm && !this.thawed) {
       this.thawed = true;
       this.writeOffFrozen();
+    }
+  }
+
+  /** A few self-checkouts, chosen from the seed, stop taking anybody new. */
+  private breakDown(): void {
+    const machines = this.deps.checkouts.filter(({ kind }) => kind === CheckoutKind.Self);
+    const count = Math.min(machines.length, randomInt(this.faultRng, ...CHECKOUT_FAULT.machines));
+    for (let i = 0; i < count; i++) {
+      const working = machines.filter((each) => each.outOfOrder === null);
+      working[randomInt(this.faultRng, 0, working.length - 1)].outOfOrder = 'Out of order';
     }
   }
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CARD_OUTAGE, POWER_CUT, RANDOM_INCIDENTS } from '../../src/data';
+import { CARD_OUTAGE, CHECKOUT_FAULT, POWER_CUT } from '../../src/data';
 import type { Checkout } from '../../src/sim/Checkout';
 import type { Customer } from '../../src/sim/Customer';
 import { runStart, tradingSeconds } from '../../src/sim/day';
-import { planIncidents } from '../../src/sim/store/incidentPlan';
+import { incidentRate, planIncidents } from '../../src/sim/store/incidentPlan';
 import { DEFAULT_CONFIG } from '../../src/data';
 import { Store } from '../../src/sim/Store';
 import { Category, CheckoutKind, CustomerState, Incident, StoreEvent } from '../../src/sim/types';
@@ -62,25 +62,32 @@ describe('planning incidents', () => {
     expect(planIncidents(DEFAULT_CONFIG)).toEqual([]);
   });
 
-  it('happens at random at about the configured rate, one at a time', () => {
-    const config = { ...DEFAULT_CONFIG, randomIncidents: true };
-    const openHours = config.closesAt - config.opensAt;
-    let count = 0;
-    const kinds = new Set<Incident>();
-    const runs = 1000;
+  it('happens at random on about the share of days asked for, one at a time', () => {
+    const config = { ...DEFAULT_CONFIG, incidentChance: 0.3 };
+    let days = 0;
+    const kinds = new Map<Incident, number>();
+    const runs = 2000;
     for (let seed = 1; seed <= runs; seed++) {
       const spells = planIncidents({ ...config, seed });
-      count += spells.length;
-      for (const spell of spells) kinds.add(spell.kind);
+      if (spells.length > 0) days++;
+      for (const { kind } of spells) kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
       for (let i = 1; i < spells.length; i++) {
         expect(spells[i].from).toBeGreaterThanOrEqual(spells[i - 1].to);
       }
     }
-    const expected = runs * openHours * RANDOM_INCIDENTS.perHour;
-    // Slightly fewer, as any that would overlap another are dropped.
-    expect(count).toBeGreaterThan(expected * 0.8);
-    expect(count).toBeLessThan(expected * 1.1);
+    expect(days / runs).toBeGreaterThan(0.26);
+    expect(days / runs).toBeLessThan(0.34);
     expect(kinds.size).toBe(Object.values(Incident).length);
+    // Faults are the most common, and cyber attacks the rarest.
+    const counts = [...kinds.values()];
+    expect(kinds.get(Incident.CheckoutFault)).toBe(Math.max(...counts));
+    expect(kinds.get(Incident.CyberAttack)).toBe(Math.min(...counts));
+  });
+
+  it('never has an incident at random with no chance of one', () => {
+    expect(incidentRate(0, 15)).toBe(0);
+    expect(incidentRate(0.5, 0)).toBe(0);
+    expect(incidentRate(1, 15)).toBe(incidentRate(0.95, 15));
   });
 });
 
@@ -96,14 +103,13 @@ describe('with incidents switched off', () => {
     }
   });
 
-  it('changes nothing when random incidents are on but none falls in the run', () => {
+  it('changes nothing when there is a chance of incidents but none falls in the run', () => {
     const seed = [...Array(200).keys()].find(
-      (each) =>
-        planIncidents({ ...DEFAULT_CONFIG, seed: each, randomIncidents: true }).length === 0,
+      (each) => planIncidents({ ...DEFAULT_CONFIG, seed: each, incidentChance: 0.3 }).length === 0,
     );
     expect(seed).toBeDefined();
     const plain = new Store({ seed });
-    const random = new Store({ seed, randomIncidents: true });
+    const random = new Store({ seed, incidentChance: 0.3 });
     plain.advance(3 * 3600);
     random.advance(3 * 3600);
     expect(random.getStats()).toEqual(plain.getStats());
@@ -241,6 +247,29 @@ describe('freezer failure', () => {
       expect(stats.missedSales).toBeGreaterThan(plain.getStats().missedSales);
       watch(store, 10 * 60);
       expect(frozen.some((shelf) => shelf.outOfOrder)).toBe(false);
+    }
+  });
+});
+
+describe('self-checkout fault', () => {
+  it('takes a few self-checkouts out of use until it is fixed', () => {
+    for (const seed of SEEDS) {
+      const store = storeWith(StoreEvent.CheckoutFault, seed);
+      const machines = (): Checkout[] =>
+        store.checkouts.filter(({ kind }) => kind === CheckoutKind.Self);
+      watch(store, untilIncident(store) + 2);
+      const broken = machines().filter(({ outOfOrder }) => outOfOrder !== null);
+      expect(broken.length).toBeGreaterThanOrEqual(CHECKOUT_FAULT.machines[0]);
+      expect(broken.length).toBeLessThanOrEqual(CHECKOUT_FAULT.machines[1]);
+      expect(store.checkouts.filter(({ outOfOrder }) => outOfOrder !== null)).toEqual(broken);
+      const serving = new Map(broken.map((lane) => [lane, lane.current]));
+      watch(store, 600, () => {
+        for (const lane of broken) {
+          if (lane.current) expect(lane.current).toBe(serving.get(lane));
+        }
+      });
+      watch(store, 0.5 * 3600);
+      expect(machines().every(({ outOfOrder }) => outOfOrder === null)).toBe(true);
     }
   });
 });

@@ -26,6 +26,7 @@ export enum StoreEvent {
   CyberAttack = 'Cyber attack',
   PowerCut = 'Power cut',
   FreezerFailure = 'Freezer failure',
+  CheckoutFault = 'Self-checkout fault',
 }
 
 /** What a kind of weather, a season or an event changes. Anything left out stays as it is. */
