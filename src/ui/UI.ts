@@ -12,6 +12,7 @@ import type { Point, Viewport } from '../sim/types';
 import { clamp } from '../utils';
 import { MiniMap } from './MiniMap';
 import { describe } from './panel/describe';
+import { DaySummary } from './panel/DaySummary';
 import { element, setText } from './panel/format';
 import { buildLegend } from './panel/legend';
 import { SettingsForm } from './panel/SettingsForm';
@@ -35,6 +36,7 @@ export class UI {
   /** Seconds of animation shown so far. Stops while paused. */
   private time = 0;
   private readonly feed = element('feed', HTMLOListElement);
+  private readonly summary: DaySummary;
   private viewport: Viewport = { width: 1, height: 1 };
   private pointer: Point | null = null;
 
@@ -52,7 +54,13 @@ export class UI {
 
     this.settings = new SettingsForm(store, this.speed);
     this.panel = new StatsPanel(store);
+    this.summary = new DaySummary(document.body, () => {
+      this.feed.replaceChildren();
+      store.reset(this.settings.read());
+      this.setPaused(false);
+    });
     store.events.on('notice', ({ text, clock }) => this.addNotice(text, clock));
+    store.events.on('finished', (stats) => this.summary.show(stats));
 
     this.bindControls();
     this.bindCamera();
