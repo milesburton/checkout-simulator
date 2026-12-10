@@ -14,6 +14,10 @@ export class BackOfHouse implements WarehouseWorld {
   readonly workers: WarehouseWorker[];
   lorry: LorryVisit | null = null;
   spills: Spill[] = [];
+  /** Set while nobody can order stock, so no lorries are sent. */
+  held = false;
+  /** Lorries that were never sent while that was so. */
+  cancelled = 0;
 
   private nextLorry: number;
   private nextSpill: number;
@@ -79,8 +83,14 @@ export class BackOfHouse implements WarehouseWorld {
     if (!lorry) {
       if (store.clock < this.nextLorry - WAREHOUSE.notice) return;
       const due = store.clock + WAREHOUSE.notice;
+      const gap = (3600 / store.config.lorriesPerHour) * store.conditions.lorryGap;
+      if (this.held) {
+        this.cancelled++;
+        this.nextLorry = due + gap;
+        return;
+      }
       this.lorry = new LorryVisit(due);
-      this.nextLorry = due + (3600 / store.config.lorriesPerHour) * store.conditions.lorryGap;
+      this.nextLorry = due + gap;
       store.carPark.sendLorry();
       return;
     }

@@ -53,8 +53,15 @@ export class Arrivals {
   /** Somebody who turned up after closing finds the doors locked and goes home. */
   lockOut(id: number): void {
     this.store.totals.lockedOut++;
-    const profile = profileOf(this.store.config.seed, id, this.takeConditions(id));
+    this.sendHome(id);
+  }
+
+  /** Somebody at the door goes home without coming in. Returns the conditions they set off in. */
+  sendHome(id: number): Conditions {
+    const conditions = this.takeConditions(id);
+    const profile = profileOf(this.store.config.seed, id, conditions);
     this.store.carPark.left({ id, profile }, { trolley: false, bag: false, items: 0 });
+    return conditions;
   }
 
   /**

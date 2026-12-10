@@ -162,6 +162,15 @@ progress {
   border-radius: 5px;
 }
 
+/* Its fields sit in the form's grid. Only shown when the event is an incident. */
+.incident-settings {
+  display: contents;
+}
+
+.incident-settings[hidden] {
+  display: none;
+}
+
 .controls .check {
   grid-column: 1 / -1;
   display: flex;

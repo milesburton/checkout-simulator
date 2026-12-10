@@ -40,6 +40,16 @@
         </label>
         <label for="event">Event</label>
         <select id="event"></select>
+        <div id="incident-settings" class="incident-settings">
+          <label for="incident-at">Incident starts</label>
+          <select id="incident-at"></select>
+          <label for="incident-hours">Incident lasts</label>
+          <select id="incident-hours"></select>
+        </div>
+        <label class="check">
+          <input type="checkbox" id="random-incidents" />
+          Random incidents now and then
+        </label>
 
         <label for="customers-per-minute">Customers per minute at the busiest time</label>
         <output for="customers-per-minute" id="customers-per-minute-value"></output>
@@ -144,6 +154,41 @@
           <div>
             <dt>Shrinkage</dt>
             <dd id="stat-shrinkage"></dd>
+          </div>
+        </dl>
+        <h3>Incidents</h3>
+        <dl class="stats">
+          <div>
+            <dt>Incident</dt>
+            <dd id="stat-incident"></dd>
+          </div>
+          <div>
+            <dt>Time disrupted</dt>
+            <dd id="stat-incident-time"></dd>
+          </div>
+          <div>
+            <dt>Left their shopping</dt>
+            <dd id="stat-incident-walked"></dd>
+          </div>
+          <div>
+            <dt>Sent away at the door</dt>
+            <dd id="stat-incident-away"></dd>
+          </div>
+          <div>
+            <dt>App orders refused</dt>
+            <dd id="stat-incident-orders"></dd>
+          </div>
+          <div>
+            <dt>Lorries not sent</dt>
+            <dd id="stat-incident-lorries"></dd>
+          </div>
+          <div>
+            <dt>Sales lost</dt>
+            <dd id="stat-incident-sales"></dd>
+          </div>
+          <div>
+            <dt>Frozen stock thrown away</dt>
+            <dd id="stat-incident-written-off"></dd>
           </div>
         </dl>
         <h3>Customers</h3>

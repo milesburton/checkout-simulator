@@ -387,6 +387,18 @@ export class Customer {
     return skipped.reduce((sum, item) => sum + item.price, 0);
   }
 
+  /**
+   * Something has gone wrong in the store. Unless they have already reached a checkout, they leave
+   * their shopping where they are and go. Returns true if they do.
+   */
+  abandonShopping(world: CustomerWorld): boolean {
+    const { WalkingToShelf, Browsing, WalkingToCheckout, Queuing } = CustomerState;
+    if (![WalkingToShelf, Browsing, WalkingToCheckout, Queuing].includes(this.state)) return false;
+    this.stops.length = 0;
+    this.walkOut(world, WalkOut.Incident);
+    return true;
+  }
+
   /** Decides what happens when the next item goes over the scanner. */
   rollScan(kind: CheckoutKind, guardians: number, hasGate = false): ScanOutcome {
     const roll = this.rng();

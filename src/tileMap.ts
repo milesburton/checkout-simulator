@@ -24,6 +24,8 @@ export interface Tile {
   stock: number;
   /** Set while somebody is on their way to refill this shelf. */
   reserved: boolean;
+  /** Set while a fixture has failed and is taped off: nobody takes from it or fills it. */
+  outOfOrder?: boolean;
 }
 
 const WALKABLE: ReadonlySet<TileType> = new Set([

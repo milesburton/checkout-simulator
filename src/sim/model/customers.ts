@@ -78,6 +78,8 @@ export enum WalkOut {
   TurnedRound = 'turned round',
   /** Frightened off by the police. */
   Fright = 'fright',
+  /** Could not pay, or was asked to leave, because of an incident. */
+  Incident = 'incident',
 }
 
 export interface CustomerMetrics {

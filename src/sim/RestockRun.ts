@@ -97,7 +97,8 @@ export class RestockRun implements StaffJob {
 
   private fillShelf(position: Point, dt: number, map: TileMap): void {
     const shelf = this.shelves[0];
-    const space = STOCK.shelfCapacity - shelf.stock;
+    // A fixture that has failed since the run set off is left alone.
+    const space = shelf.outOfOrder ? 0 : STOCK.shelfCapacity - shelf.stock;
     const amount = Math.min(STOCK.itemsPerSecond * dt, this.load, space);
     shelf.stock += amount;
     this.load -= amount;

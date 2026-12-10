@@ -66,17 +66,20 @@ export class QueueLine {
     return this.estimateWaitAt(this.customers.length);
   }
 
-  /** Expected seconds before whoever is `place` in the queue (0 for the front) is served. */
+  /**
+   * Expected seconds before whoever is `place` in the queue (0 for the front) is served. Forever if
+   * every lane it feeds is out of order.
+   */
   estimateWaitAt(place: number): number {
+    const lanes = this.lanes.filter((lane) => lane.outOfOrder === null);
+    if (lanes.length === 0) return Infinity;
     const queued = this.customers
       .slice(0, place)
-      .reduce((sum, customer) => sum + this.lanes[0].estimateService(customer.itemsLeft), 0);
+      .reduce((sum, customer) => sum + lanes[0].estimateService(customer.itemsLeft), 0);
     const nextFree = Math.min(
-      ...this.lanes.map((lane) =>
-        lane.current ? lane.estimateService(lane.current.itemsLeft) : 0,
-      ),
+      ...lanes.map((lane) => (lane.current ? lane.estimateService(lane.current.itemsLeft) : 0)),
     );
-    return nextFree + queued / this.lanes.length;
+    return nextFree + queued / lanes.length;
   }
 }
 
@@ -94,6 +97,10 @@ export abstract class Checkout {
   accepting = true;
   /** False while nobody is on the till. */
   staffed = true;
+  /** Why the lane cannot take anybody new, such as a power cut. Whoever is being served finishes. */
+  outOfOrder: string | null = null;
+  /** How much longer than usual paying takes, as when only cash is taken. */
+  paymentPace = 1;
 
   private timer = 0;
 
@@ -122,11 +129,11 @@ export abstract class Checkout {
   }
 
   estimateService(items: number): number {
-    return items * midpoint(this.scanTime) + midpoint(this.paymentTime);
+    return items * midpoint(this.scanTime) + midpoint(this.paymentTime) * this.paymentPace;
   }
 
   update(dt: number, world: CheckoutWorld): void {
-    if (!this.current && this.staffed) this.callNext();
+    if (!this.current && this.staffed && this.outOfOrder === null) this.callNext();
     const customer = this.current;
     if (!customer) return;
     this.busySeconds += dt;
@@ -234,7 +241,7 @@ export abstract class Checkout {
     customer.state = paying ? CustomerState.Paying : CustomerState.Scanning;
     // Adding to the timer carries over any age-check delay and the previous tick's overshoot.
     const [min, max] = paying ? this.paymentTime : this.scanTime;
-    const pace = paying ? 1 : customer.scanPace(this.kind);
+    const pace = paying ? this.paymentPace : customer.scanPace(this.kind);
     this.timer += randomRange(customer.rng, min, max) * pace;
   }
 

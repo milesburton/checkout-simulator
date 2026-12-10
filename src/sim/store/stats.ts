@@ -10,6 +10,7 @@ import type { DayStats, LaneStats, StoreStats } from '../types';
 import type { BackOfHouse } from './BackOfHouse';
 import type { StoreContext } from './context';
 import type { GoBackPile } from './GoBackPile';
+import type { Incidents } from './Incidents';
 import type { OrderDesk } from './OrderDesk';
 import type { Security } from './Security';
 import type { Shelves } from './Shelves';
@@ -34,6 +35,7 @@ export interface StatsSources {
   readonly orderDesk: OrderDesk;
   readonly security: Security;
   readonly forecourt: Forecourt;
+  readonly incidents: Incidents;
   readonly day: Omit<DayStats, 'lockedOut' | 'cutShortAtClosing' | 'queuedAtOpening'>;
 }
 
@@ -101,6 +103,7 @@ export function buildStats(sources: StatsSources): StoreStats {
   const fuelMargin = fuel.litres * FUEL.marginPerLitre;
   const equipmentCost = self.lanes * hours * ECONOMICS.selfCheckoutPerHour;
   const commission = totals.deliveryRevenue * ECONOMICS.deliveryCommission;
+  const incidents = sources.incidents.stats();
 
   return {
     clockSeconds: store.clock,
@@ -126,7 +129,8 @@ export function buildStats(sources: StatsSources): StoreStats {
       equipmentCost -
       shrinkage -
       commission -
-      totals.binnedCost +
+      totals.binnedCost -
+      incidents.writtenOffCost +
       fuelMargin,
     interventions: sources.guardians.reduce((sum, guardian) => sum + guardian.interventions, 0),
     shelfFill: sources.shelves.fill,
@@ -201,6 +205,7 @@ export function buildStats(sources: StatsSources): StoreStats {
       lockedOut: totals.lockedOut,
       cutShortAtClosing: totals.closingCutShort,
     },
+    incidents,
     access: {
       customers: totals.mobilityCustomers,
       gaveUp: totals.gaveUpSelf,

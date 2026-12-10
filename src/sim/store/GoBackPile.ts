@@ -2,7 +2,7 @@ import { GO_BACKS } from '../../data';
 import type { Customer } from '../Customer';
 import { GoBack, GoBackRun } from '../GoBack';
 import type { Stockroom } from '../Stockroom';
-import { CustomerProfile } from '../types';
+import { CustomerProfile, WalkOut } from '../types';
 import type { StoreContext } from './context';
 
 /** Shopping left on the floor by people who walked out, waiting for staff to clear it. */
@@ -29,7 +29,10 @@ export class GoBackPile {
         this.store.clock,
       ),
     );
-    if (trolley) this.store.notice('A shopper walked out and left a full trolley behind');
+    // An incident says for itself why everybody is leaving.
+    if (trolley && customer.walkedOutWhy !== WalkOut.Incident) {
+      this.store.notice('A shopper walked out and left a full trolley behind');
+    }
   }
 
   /**

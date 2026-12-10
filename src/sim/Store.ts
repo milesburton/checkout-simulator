@@ -33,6 +33,7 @@ import { LiveContext } from './store/context';
 import { Crowding } from './store/Crowding';
 import { GoBackPile } from './store/GoBackPile';
 import { callForHelp } from './store/helpCalls';
+import { Incidents } from './store/Incidents';
 import * as lanes from './store/laneChoice';
 import { recordDeparture } from './store/ledger';
 import { OrderDesk } from './store/OrderDesk';
@@ -47,6 +48,7 @@ import { CheckoutKind, CustomerState, DayPhase, Mobility, StoreEvent, WalkOut } 
 import type {
   Camera,
   CustomerMetrics,
+  IncidentSpell,
   Point,
   SimConfig,
   SimEvents,
@@ -86,6 +88,7 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
   private arrivals!: Arrivals;
   private crowding!: Crowding;
   private staffing!: Staffing;
+  private incidents!: Incidents;
 
   private ticks = 0;
   private pendingSeconds = 0;
@@ -175,6 +178,11 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
 
   get police(): PoliceVisit | null {
     return this.security.police;
+  }
+
+  /** The incident going on now, if there is one. */
+  get incident(): IncidentSpell | null {
+    return this.incidents.active;
   }
 
   // --- The trading day --------------------------------------------------------------------
@@ -277,6 +285,14 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
       this.pile,
       this.backOfHouse,
     );
+    this.incidents = new Incidents(context, {
+      customers: () => this.customers,
+      checkouts: this.checkouts,
+      world: this,
+      dock: this.backOfHouse,
+      orders: this.orderDesk,
+      sendHome: (id) => this.arrivals.sendHome(id),
+    });
     this.carPark = new CarPark(seed, this.conditions);
     this.forecourt = new Forecourt(seed, this.carPark, {
       crisis: this.config.event === StoreEvent.PetrolCrisis,
@@ -331,6 +347,7 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
       orderDesk: this.orderDesk,
       security: this.security,
       forecourt: this.forecourt,
+      incidents: this.incidents,
       day: { timeOfDay: this.timeOfDay, phase: this.phase },
     });
   }
@@ -471,18 +488,19 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
     this.planArrivals();
     this.carPark.waitOutside = this.timeOfDay < this.config.opensAt * 3600;
     this.announceClosing();
+    this.incidents.update();
     for (const { id, delay } of this.carPark.takeArrivals()) {
       const courier = this.orderDesk.arrived(id);
       if (courier) this.orderDesk.admit(courier);
       else if (this.isClosed) this.arrivals.lockOut(id);
-      else this.spawnCustomer(id, delay);
+      else if (!this.incidents.turnAway(id)) this.spawnCustomer(id, delay);
     }
     for (const id of this.carPark.takeLost()) {
       this.orderDesk.forget(id);
       this.arrivals.forget(id);
     }
     this.reportTurnedAway();
-    this.security.admitThieves(this.isOpen);
+    this.security.admitThieves(this.isOpen && !this.incidents.doorsShut);
     if (this.ticks % Math.round(1 / STEP_SECONDS) === 0) {
       this.staffing.manage();
       this.shelves.reportSoldOut();
