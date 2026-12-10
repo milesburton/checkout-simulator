@@ -78,7 +78,7 @@ customer mood and how many customers would not come back.
 
 ![Shoppers lining up along the shop front before the doors open](docs/screenshots/opening.png)
 
-![The collection desk, with staff behind the counter and bagged app orders waiting](docs/screenshots/order-collection.png)
+![The collection desk under its Order collection banner, with staff behind the counter and bagged app orders waiting](docs/screenshots/collection-banner.png)
 
 | Self-checkouts                                                                                                    | Customer mood                                                                                            |
 | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
