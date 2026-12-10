@@ -116,19 +116,20 @@ times:
 
 | Checkouts                      | Average queue | Net profit | Left without buying | Sales lost to walk-outs | Would not come back |
 | ------------------------------ | ------------- | ---------- | ------------------- | ----------------------- | ------------------- |
-| All manned                     | 9 s           | £42,238    | 15                  | £229                    | 0.1%                |
-| Half self-service, 3 guardians | 22 s          | £43,058    | 16                  | £78                     | 1.3%                |
-| Half self-service, 1 guardian  | 27 s          | £43,305    | 82                  | £895                    | 2.7%                |
-| All self-service, 3 guardians  | 69 s          | £32,988    | 1,275               | £20,624                 | 20%                 |
+| All manned                     | 9 s           | £6,931     | 20                  | £204                    | 0.2%                |
+| Half self-service, 3 guardians | 22 s          | £7,660     | 21                  | £303                    | 1.4%                |
+| Half self-service, 1 guardian  | 27 s          | £7,513     | 86                  | £997                    | 2.9%                |
+| All self-service, 3 guardians  | 73 s          | −£2,433    | 1,280               | £19,607                 | 20.4%               |
 
 Half self-service does as well as manned tills, as long as guardians are not also run off their feet
-with other jobs. Without manned tills, the busy hours undo it: customers walk out rather than wait.
-The customers who will not come back after one day of all-self-service trading would have spent
-about £1.5 million over the next year, against about £7,000 with manned tills.
+with other jobs. Without manned tills, the busy hours undo it: customers walk out rather than wait,
+and the fixed costs of running the store — other staff, rent, rates, energy and distribution —
+turn the day into a loss. The customers who will not come back after one day of all-self-service
+trading would have spent about £1.5 million over the next year.
 
-Wages, margins, error rates, behaviour and how often customers return are illustrative assumptions,
-not retailer data. They are all in [`src/config/`](src/config), grouped by subject; replace them with
-your own figures before drawing conclusions. Rent, energy and installation costs are not included.
+Wages, cost prices, margins, error rates, behaviour and how often customers return are illustrative
+assumptions, not retailer data. They are all in [`src/config/`](src/config), grouped by subject;
+replace them with your own figures before drawing conclusions.
 
 ## Getting started
 
