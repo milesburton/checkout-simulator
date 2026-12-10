@@ -5,6 +5,7 @@ import {
   MAX_SPEED,
   MAX_ZOOM,
   MIN_ZOOM,
+  SCENARIOS,
 } from '../data';
 import type { Store } from '../sim/Store';
 import { clockFace, runStart } from '../sim/day';
@@ -18,6 +19,7 @@ import { buildLegend } from './panel/legend';
 import { SettingsForm } from './panel/SettingsForm';
 import { StatsPanel } from './panel/StatsPanel';
 import { Demo, DEMO_PAUSE_SECONDS, DEMO_SPEED } from './Demo';
+import { ResultsPanel } from './ledger/ResultsPanel';
 import { Renderer } from './Renderer';
 import { Sound } from './Sound';
 
@@ -39,6 +41,7 @@ export class UI {
   private readonly feed = element('feed', HTMLOListElement);
   private readonly summary: DaySummary;
   private readonly demo: Demo;
+  private readonly results: ResultsPanel;
   private viewport: Viewport = { width: 1, height: 1 };
   private pointer: Point | null = null;
 
@@ -79,13 +82,38 @@ export class UI {
         this.feed.replaceChildren();
       },
     );
+    this.results = new ResultsPanel();
+    const resultsContainer = document.getElementById('panel-results');
+    if (resultsContainer) resultsContainer.append(this.results.section);
+
     store.events.on('notice', ({ text, clock }) => this.addNotice(text, clock));
     store.events.on('finished', (stats) => {
       this.summary.show(stats, this.demo.active ? DEMO_PAUSE_SECONDS : undefined);
+      const idx = Number(this.settings.choices.scenario.value);
+      const scenarioName = Number.isFinite(idx) && this.settings.choices.scenario.value !== ''
+        ? (SCENARIOS[idx]?.name ?? 'Custom')
+        : 'Custom';
+      this.results.record({
+        at: new Date().toISOString(),
+        scenario: scenarioName,
+        seed: store.config.seed,
+        clockSeconds: stats.clockSeconds,
+        netProfit: stats.netProfit,
+        totalRevenue: stats.totalRevenue,
+        margin: stats.totalRevenue > 0 ? stats.netProfit / stats.totalRevenue : 0,
+        customersServed: stats.customersServed,
+        customersAbandoned: stats.customersAbandoned,
+        avgQueueSeconds: stats.avgQueueSeconds,
+        wontReturn: stats.mood.wontReturn,
+        walkOutValue: stats.walkOuts.value,
+        incidentCount: stats.incidents.log.length,
+        writtenOffCost: stats.incidents.writtenOffCost,
+      });
     });
 
     this.bindControls();
     this.bindCamera();
+    this.bindTabs();
     buildLegend();
     for (const name of ['scan', 'error', 'guardianArrival', 'alarm'] as const) {
       store.events.on(name, () => this.sound.play(name));
@@ -147,6 +175,34 @@ export class UI {
       mute.setAttribute('aria-pressed', String(!this.sound.muted));
     });
     this.showSettings();
+  }
+
+  private bindTabs(): void {
+    const tabs = [
+      { id: 'tab-setup',   panels: ['controls']       },
+      { id: 'tab-stats',   panels: ['panel-stats']    },
+      { id: 'tab-results', panels: ['panel-results']  },
+    ];
+    const activate = (tabId: string): void => {
+      for (const { id, panels } of tabs) {
+        const btn = document.getElementById(id);
+        const active = id === tabId;
+        btn?.setAttribute('aria-pressed', String(active));
+        btn?.classList.toggle('active', active);
+        for (const panelId of panels) {
+          const panelEl = document.getElementById(panelId);
+          if (panelEl) panelEl.hidden = !active;
+        }
+      }
+    };
+
+    for (const { id } of tabs) {
+      document.getElementById(id)?.addEventListener('click', () => activate(id));
+    }
+
+    // Show setup by default; hide stats and results
+    document.getElementById('panel-stats')!.hidden = true;
+    document.getElementById('panel-results')!.hidden = true;
   }
 
   private bindCamera(): void {
