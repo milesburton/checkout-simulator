@@ -30,6 +30,5 @@ describe('illness over a day', () => {
     // Nobody is taken ill while an ambulance is already here, so a little under the rate.
     expect(calls).toBeGreaterThan(expected * 0.5);
     expect(calls).toBeLessThan(expected * 1.5);
-    // Eight whole days: well inside the usual limit alone, but not under coverage on a busy runner.
-  }, 180_000);
+  });
 });

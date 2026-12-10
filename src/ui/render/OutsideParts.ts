@@ -11,8 +11,9 @@ import type { View } from '../groundsArt';
 import { noise, pick } from '../paint';
 import type { Ctx } from '../paint';
 import { Action, Carrying, drawPatient, drawPerson, drawShopper } from '../peopleArt';
+import { forecourtClosedParts, fullSignPart } from '../trafficArt';
 import { drawVehicle } from '../vehicleArt';
-import { UMBRELLAS, courierLook, walkerLook } from './looks';
+import { STAFF_COLOURS, UMBRELLAS, courierLook, walkerLook } from './looks';
 import type { Motion } from './Motion';
 import type { Drawable } from './types';
 
@@ -55,8 +56,26 @@ export class OutsideParts {
       add(fixture, 160, () => fixture.draw(ctx));
     }
     const signs = { dry: store.forecourt.dry, limit: config.fuelLimit };
-    for (const fixture of forecourtFixtures(signs)) {
+    const traffic = [...forecourtFixtures(signs), fullSignPart(carPark.turning.full)];
+    if (store.forecourt.closed) traffic.push(...forecourtClosedParts());
+    for (const fixture of traffic) {
       add(fixture, 300, () => fixture.draw(ctx), false, fixture.depth);
+    }
+    for (const marshal of carPark.turning.marshals.staff) {
+      const { position, facing, waving, id } = marshal;
+      const heading = Math.atan2(facing.y - position.y, facing.x - position.x);
+      const pose = { ...position, heading, stride: 0, walking: false };
+      const look = {
+        id: id + 1700,
+        top: STAFF_COLOURS.marshal,
+        carrying: Carrying.Nothing,
+        items: 0,
+        vest: true,
+        headwear: '#f47c20',
+        action: waving > 0 ? Action.Waving : Action.Wand,
+        time: this.time,
+      };
+      add(position, 60, () => drawPerson(ctx, pose, look));
     }
     for (const vehicle of carPark.vehicles) {
       const at = this.motion.smooth(vehicle, vehicle);

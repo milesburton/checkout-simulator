@@ -1,7 +1,10 @@
 import { OUTSIDE, PROFILES } from '../data';
 import { createRng, followPath, randomInt, randomRange } from '../utils';
 import type { Rng } from '../utils';
+import { freeBay, freeSpaces } from './carPark/bays';
 import { DoorLine } from './carPark/DoorLine';
+import { Marshals } from './carPark/Marshals';
+import { Turning } from './carPark/Turning';
 import { blankVehicle, blankWalker } from './carPark/factory';
 import { Lorry } from './carPark/Lorry';
 import { AMBULANCE_CALLOUT, EmergencyVehicle, POLICE_CALLOUT } from './carPark/EmergencyVehicle';
@@ -28,14 +31,22 @@ import {
   exitDoor,
   isEmergency,
   isParkingBay,
-  laneOf,
   nearestReturn,
   pathLength,
   routeFromBay,
   routeFromStore,
   taxiRoute,
 } from './carPark/layout';
-import type { Arrival, Inbound, Load, Street, Vehicle, Visitor, Walker } from './carPark/types';
+import type {
+  Arrival,
+  Inbound,
+  Load,
+  Parking,
+  Street,
+  Vehicle,
+  Visitor,
+  Walker,
+} from './carPark/types';
 import type { Conditions } from './conditions';
 import { CustomerProfile, VehicleKind } from './types';
 import type { Point } from './types';
@@ -51,6 +62,8 @@ export {
   columnCentre,
 } from './carPark/layout';
 export type { Arrival, Load, Vehicle, Visitor, Walker } from './carPark/types';
+export { MarshalPost } from './carPark/Marshals';
+export type { Marshal } from './carPark/Marshals';
 
 /**
  * Everything outside: traffic, buses, taxis, lorries, parked cars, and people walking between their car or the
@@ -58,7 +71,7 @@ export type { Arrival, Load, Vehicle, Visitor, Walker } from './carPark/types';
  * full car park hold customers up or lose them. Where everything is lives in carPark/layout, and how
  * vehicles move in carPark/driving.
  */
-export class CarPark implements Street {
+export class CarPark implements Street, Parking {
   vehicles: Vehicle[] = [];
   walkers: Walker[] = [];
 
@@ -71,6 +84,10 @@ export class CarPark implements Street {
   tookTaxi = 0;
   /** Anybody who arrives before the doors open lines up along the shop front. */
   readonly doorLine = new DoorLine();
+  /** The turning in from the road, with its 'Car park full' sign and any marshals. */
+  readonly turning: Turning;
+  /** Most cars there have been at once waiting on the road to turn off it. */
+  longestRoadQueue = 0;
   private readonly rng: Rng;
   private atDoor: Arrival[] = [];
   private lost: number[] = [];
@@ -96,8 +113,10 @@ export class CarPark implements Street {
     private readonly seed: number,
     /** Replaced when the weather changes. */
     public conditions: Conditions,
+    marshals = 0,
   ) {
     this.rng = createRng(seed ^ 0x2c1b3c6d);
+    this.turning = new Turning(seed, this, new Marshals(marshals));
     // Staff, and people visiting other shops.
     for (let bay = 0; bay < BAY_COUNT; bay++) {
       if (isParkingBay(bay) && this.rng() < OUTSIDE.parkedAllDay) {
@@ -282,7 +301,9 @@ export class CarPark implements Street {
       this.untilPasser = randomRange(this.rng, ...OUTSIDE.passers);
       this.addPasser();
     }
-    this.findSpaces(dt);
+    this.turning.update(dt);
+    const queue = this.turning.queueOnRoad(this.offRoad);
+    this.longestRoadQueue = Math.max(this.longestRoadQueue, queue);
     this.setOffWalking(clock);
     for (const walker of this.walkers) this.walk(walker, dt);
     this.doorLine.update(this.walkers, dt);
@@ -304,47 +325,32 @@ export class CarPark implements Street {
     this.vehicles = this.vehicles.filter((each) => each.legs.length > 0 || each.bay !== null);
   }
 
-  /** Gives spaces to whoever has been looking longest. Some drivers give up. */
-  private findSpaces(dt: number): void {
-    let full = false;
-    for (const car of this.vehicles) {
-      if (car.searching === null) continue;
-      const isNear = car.x > SPACE_QUEUE.x - 20;
-      const bay = isNear && !full ? this.freeBay(car.kind) : null;
-      if (isNear && bay === null) full = true;
-      const queuing = car.stopped || car.waited > 0;
-      if (bay !== null) {
-        const spot = bayCentre(bay);
-        const lane = laneOf(bay);
-        Object.assign(car, { bay, searching: null, holding: false, stopped: false });
-        car.legs = [
-          { to: { x: WAY_IN, y: NEAR_LANE }, speed: OUTSIDE.roadSpeed },
-          { to: { x: WAY_IN, y: lane }, speed: OUTSIDE.laneSpeed },
-          { to: { x: spot.x, y: lane }, speed: OUTSIDE.laneSpeed },
-          { to: spot, speed: OUTSIDE.parkingSpeed },
-        ];
-      } else if (queuing && this.losesPatience(car, dt)) {
-        // Turns round and goes back the way they came.
-        Object.assign(car, { holding: false, stopped: false, pushing: 4 });
-        car.legs = [
-          { to: { x: car.x + 2, y: FAR_LANE }, speed: OUTSIDE.laneSpeed },
-          { to: { x: ROAD_ENDS.left, y: FAR_LANE }, speed: OUTSIDE.roadSpeed },
-        ];
-      }
-    }
-  }
-
   /** Counts down to a driver giving up on this store. Returns true when they do. */
-  private losesPatience(car: Vehicle, dt: number): boolean {
+  losesPatience(car: Vehicle, dt: number): boolean {
     if (car.searching === null) return false;
     car.searching -= dt;
     if (car.searching > 0) return false;
     car.searching = null;
-    this.inbound = this.inbound.filter(({ visitor }) => visitor.id !== car.owner);
     this.turnedAway++;
+    this.lose(car);
+    return true;
+  }
+
+  /** Drives on out of sight, and is back at the start of the road in `seconds`, as it was. */
+  goRound(vehicle: Vehicle, seconds: number): void {
+    const passing = blankVehicle(this.nextId++, vehicle.kind, vehicle.colour);
+    Object.assign(passing, { x: vehicle.x, y: vehicle.y, heading: vehicle.heading });
+    passing.legs = [{ to: { x: ROAD_ENDS.right, y: NEAR_LANE }, speed: OUTSIDE.roadSpeed }];
+    this.vehicles = this.vehicles.map((each) => (each === vehicle ? passing : each));
+    Object.assign(vehicle, { x: ROAD_ENDS.left + 20, y: NEAR_LANE, heading: 0, waited: 0 });
+    this.scheduled.push({ at: this.clock + seconds, vehicle });
+  }
+
+  /** The driver is not coming after all. */
+  lose(car: Vehicle): void {
+    this.inbound = this.inbound.filter(({ visitor }) => visitor.id !== car.owner);
     if (car.owner !== null) this.lost.push(car.owner);
     car.owner = null;
-    return true;
   }
 
   private runBuses(): void {
@@ -447,6 +453,7 @@ export class CarPark implements Street {
         way = routeFromBay(vehicle.bay);
         this.parked++;
         this.delaySeconds += vehicle.held;
+        this.turning.parked(vehicle);
       }
       this.walkIn(each, way, vehicle?.held ?? 0);
       return false;
@@ -551,18 +558,13 @@ export class CarPark implements Street {
     return randomRange(rng, ...range) * walking * hurry;
   }
 
-  private freeBay(kind: VehicleKind): number | null {
-    const taken = new Set(this.vehicles.map((each) => each.bay));
-    if (kind !== VehicleKind.Car) {
-      for (let i = 0; i < CAR_PARK.courierBays.count; i++) {
-        if (!taken.has(BAY_COUNT + i)) return BAY_COUNT + i;
-      }
-    }
-    const free: number[] = [];
-    for (let bay = 0; bay < BAY_COUNT; bay++) {
-      if (isParkingBay(bay) && !taken.has(bay)) free.push(bay);
-    }
-    // People prefer the rows nearest the store.
-    return free.length > 0 ? free[Math.floor(this.rng() ** 2 * free.length)] : null;
+  /** Spaces a vehicle of this kind could have now. */
+  freeSpaces(kind: VehicleKind): number {
+    return freeSpaces(this.vehicles, kind);
+  }
+
+  /** One of them. People prefer the rows nearest the store. */
+  freeBay(kind: VehicleKind): number | null {
+    return freeBay(this.vehicles, kind, this.rng);
   }
 }

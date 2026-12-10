@@ -45,7 +45,7 @@ export function drive(
     if (blocker) {
       vehicle.waited += dt;
       vehicle.held += dt;
-      if (blocker !== 'person' && blocker.fuel && overtake(vehicle, ux)) return;
+      if (blocker !== 'person' && waitsToTurn(blocker) && overtake(vehicle, blocker, ux)) return;
       // Nobody waits for ever, so vehicles can never block each other for good. Queues are different.
       const queues = vehicle.searching !== null || vehicle.fuel;
       if (vehicle.waited > OUTSIDE.patience && !queues)
@@ -76,19 +76,25 @@ export function drive(
   }
 }
 
+/** Stopped, or slowing, to turn off the road: for fuel, or at the turning into a full car park. */
+function waitsToTurn(other: Vehicle): boolean {
+  return other.fuel || (other.searching !== null && other.stopped);
+}
+
 /**
- * Somebody stuck behind the queue for fuel pulls out and passes it down the middle of the road.
- * Returns true if they do.
+ * Somebody stuck behind a driver waiting to turn off the road pulls out and passes them down the
+ * middle of the road. Returns true if they do.
  */
-function overtake(vehicle: Vehicle, ux: number): boolean {
-  const { queueX, entryX } = CAR_PARK.forecourt;
+function overtake(vehicle: Vehicle, blocker: Vehicle, ux: number): boolean {
   const onNearLane = Math.abs(vehicle.y - NEAR_LANE) < 0.3 && ux > 0.9;
-  if (vehicle.fuel || !onNearLane || vehicle.x > queueX) return false;
+  if (vehicle.fuel || !onNearLane || blocker.y > NEAR_LANE + 0.3) return false;
+  // Nobody passes the turning they want.
+  if (vehicle.searching !== null && !blocker.fuel) return false;
   if (vehicle.waited < OUTSIDE.overtakeAfter) return false;
   vehicle.legs.unshift(
     { to: { x: vehicle.x + 2.5, y: MIDDLE_LANE }, speed: OUTSIDE.laneSpeed },
-    { to: { x: entryX + 4, y: MIDDLE_LANE }, speed: OUTSIDE.laneSpeed },
-    { to: { x: entryX + 7, y: NEAR_LANE }, speed: OUTSIDE.laneSpeed },
+    { to: { x: blocker.x + 4, y: MIDDLE_LANE }, speed: OUTSIDE.laneSpeed },
+    { to: { x: blocker.x + 7, y: NEAR_LANE }, speed: OUTSIDE.laneSpeed },
   );
   // Until they are clear of the car in front.
   Object.assign(vehicle, { pushing: 1, waited: 0 });

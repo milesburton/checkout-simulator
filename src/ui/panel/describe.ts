@@ -79,6 +79,8 @@ export function describe(store: Store, viewport: Viewport, screen: Point): strin
       : '';
     return `${role}\n${member.state}${detail}`;
   }
+  const marshal = store.carPark.turning.marshals.staff.find(({ position }) => onPerson(position));
+  if (marshal) return `Traffic marshal, ${marshal.post.toLowerCase()}\n${marshal.doing}`;
   const thief = store.thieves.find(isHere);
   if (thief) {
     return `${thief.kind}\n${thief.state}\n${thief.items} items, ${pounds.format(thief.haul)} at cost`;

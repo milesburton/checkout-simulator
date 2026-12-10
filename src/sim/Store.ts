@@ -100,8 +100,8 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
   /** How far closing time has got. */
   private closing: 'open' | 'announced' | 'closed' = 'open';
   private helpRequests: HelpRequest[] = [];
-  /** Drivers who had given up, and when, the last time it was mentioned. */
-  private lastTurnedAway = { count: 0, clock: -Infinity };
+  /** Drivers who had given up or driven past, and when, the last time it was mentioned. */
+  private lastTurnedAway = { count: 0, past: 0, clock: -Infinity };
 
   /** What every department shares, always up to date. */
   private readonly context = new LiveContext(
@@ -255,7 +255,7 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
     this.customers = [];
     this.departures = [];
     this.helpRequests = [];
-    this.lastTurnedAway = { count: 0, clock: -Infinity };
+    this.lastTurnedAway = { count: 0, past: 0, clock: -Infinity };
     this.totals = emptyTotals();
     this.closing = 'open';
     this.ticks = 0;
@@ -301,7 +301,7 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
       customers: () => this.customers,
       remove: (gone) => (this.customers = this.customers.filter((each) => each !== gone)),
     });
-    this.carPark = new CarPark(seed, this.conditions);
+    this.carPark = new CarPark(seed, this.conditions, this.config.marshals);
     this.forecourt = new Forecourt(seed, this.carPark, {
       crisis: this.config.event === StoreEvent.PetrolCrisis,
       limit: this.config.fuelLimit,
@@ -576,11 +576,14 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
 
   /** Every few minutes at most, or it would drown out everything else. */
   private reportTurnedAway(): void {
-    const { count, clock } = this.lastTurnedAway;
-    const more = this.carPark.turnedAway - count;
-    if (more === 0 || this.clock - clock < 180) return;
-    this.lastTurnedAway = { count: this.carPark.turnedAway, clock: this.clock };
-    this.notice(`${more} gave up queuing for the car park`);
+    const { count, past, clock } = this.lastTurnedAway;
+    const { turnedAway, turning } = this.carPark;
+    const more = turnedAway - count;
+    const passed = turning.drovePast - past;
+    if ((more === 0 && passed === 0) || this.clock - clock < 180) return;
+    this.lastTurnedAway = { count: turnedAway, past: turning.drovePast, clock: this.clock };
+    if (more > 0) this.notice(`${more} gave up queuing for the car park`);
+    if (passed > 0) this.notice(`${passed} drove past the 'Car park full' sign`);
   }
 
   private recordDepartures(): void {

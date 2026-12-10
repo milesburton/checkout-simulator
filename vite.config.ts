@@ -37,8 +37,9 @@ export default defineConfig({
   test: {
     root: projectRoot,
     include: ['tests/**/*.test.ts'],
-    // Some tests simulate several hours.
-    testTimeout: 90_000,
+    // Some tests simulate whole days. Under coverage on a shared CI runner, with several files at
+    // once, they take about five times as long as on their own, so this only catches a test that hangs.
+    testTimeout: 240_000,
     environment: 'node',
     coverage: {
       // json-summary feeds the README badges (scripts/badges.mjs).

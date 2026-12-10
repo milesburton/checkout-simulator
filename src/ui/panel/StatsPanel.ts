@@ -49,13 +49,19 @@ export class StatsPanel {
     wageWarehouse: element('stat-wage-warehouse', HTMLElement),
     wageOrders: element('stat-wage-orders', HTMLElement),
     wageForecourt: element('stat-wage-forecourt', HTMLElement),
+    wageMarshals: element('stat-wage-marshals', HTMLElement),
     fuelTank: element('stat-fuel-tank', HTMLElement),
     fuelQueue: element('stat-fuel-queue', HTMLElement),
     fuelServed: element('stat-fuel-served', HTMLElement),
     fuelAway: element('stat-fuel-away', HTMLElement),
+    fuelClosed: element('stat-fuel-closed', HTMLElement),
     fuelSold: element('stat-fuel-sold', HTMLElement),
     fuelProfit: element('stat-fuel-profit', HTMLElement),
+    carPark: element('stat-car-park', HTMLElement),
     parkingDelay: element('stat-parking-delay', HTMLElement),
+    parkingTime: element('stat-parking-time', HTMLElement),
+    drovePast: element('stat-drove-past', HTMLElement),
+    roadQueue: element('stat-road-queue', HTMLElement),
     parkingQueue: element('stat-parking-queue', HTMLElement),
     turnedAway: element('stat-turned-away', HTMLElement),
     tookBus: element('stat-took-bus', HTMLElement),
@@ -167,6 +173,7 @@ export class StatsPanel {
     setText(this.stats.wageWarehouse, pounds.format(wages.warehouse));
     setText(this.stats.wageOrders, pounds.format(wages.orders));
     setText(this.stats.wageForecourt, pounds.format(wages.forecourt));
+    setText(this.stats.wageMarshals, pounds.format(wages.marshals));
     const { fuel } = stats;
     let tank = `${Math.round(fuel.tankFill * 100)}%`;
     if (fuel.dry) tank = 'Dry';
@@ -175,10 +182,15 @@ export class StatsPanel {
     setText(this.stats.fuelQueue, String(fuel.queue));
     setText(this.stats.fuelServed, String(fuel.served));
     setText(this.stats.fuelAway, String(fuel.turnedAway));
+    setText(this.stats.fuelClosed, `${fuel.closedOut}${fuel.closed ? ', coned off now' : ''}`);
     const litres = new Intl.NumberFormat('en-GB').format(Math.round(fuel.litres));
     setText(this.stats.fuelSold, `${litres} l, ${pounds.format(fuel.sales)}`);
     setText(this.stats.fuelProfit, pounds.format(fuel.profit));
+    setText(this.stats.carPark, traffic.full ? 'Full: sign lit' : 'Spaces');
     setText(this.stats.parkingDelay, duration(traffic.avgDelaySeconds));
+    setText(this.stats.parkingTime, duration(traffic.avgParkingSeconds));
+    setText(this.stats.drovePast, String(traffic.drovePast));
+    setText(this.stats.roadQueue, `${traffic.roadQueue} (${traffic.longestRoadQueue})`);
     setText(this.stats.parkingQueue, String(traffic.waiting));
     setText(this.stats.turnedAway, String(traffic.turnedAway));
     setText(this.stats.tookBus, String(traffic.tookBus));

@@ -11,6 +11,8 @@ export interface SimConfig {
   shelfFillers: number;
   /** Staff who pick app orders and mind the collection desk. With none, guardians hand orders over. */
   orderStaff: number;
+  /** Staff who direct drivers in the car park and hold the turning when it is full: 0 to 2. */
+  marshals: number;
   /** Sandwiches, drinks and snacks in one place by the door, instead of spread round the store. */
   foodToGo: boolean;
   /** Whether self-checkout customers must scan a receipt to get out. */

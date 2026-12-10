@@ -48,6 +48,10 @@ export enum Action {
   Radio,
   Writing,
   Eating,
+  /** Holding a lit marshalling wand at their side. */
+  Wand,
+  /** Waving a lit marshalling wand to direct traffic. */
+  Waving,
 }
 
 export interface Pose {

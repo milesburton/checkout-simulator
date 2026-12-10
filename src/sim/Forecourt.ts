@@ -3,11 +3,18 @@ import { createRng, randomExponential, randomRange } from '../utils';
 import type { Rng } from '../utils';
 import { CAR_PARK, MIDDLE_LANE, NEAR_LANE, ROAD_ENDS } from './CarPark';
 import type { CarPark, Vehicle, Walker } from './CarPark';
+import type { Leg } from './carPark/types';
 import { VehicleKind } from './types';
 import type { FuelStats, Point } from './types';
 
 const F = CAR_PARK.forecourt;
-const QUEUE_HEAD: Point = { x: F.queueX, y: NEAR_LANE };
+/** Where the first in the queue waits, beside the kiosk, and where the line starts. */
+const QUEUE_HEAD: Point = { x: F.waitX, y: F.waitHead };
+const QUEUE_TAIL: Point = { x: F.waitX, y: CAR_PARK.road.top - 2.5 };
+/** Just inside the way in. */
+const GATE: Point = { x: F.entryX, y: CAR_PARK.road.top - 1 };
+/** Where drivers can see whether the way in is open. */
+const SIGHT_X = F.entryX - 15;
 /** Long enough to mean "until told otherwise". */
 const FOREVER = 1e9;
 /** Below this, the tanks count as dry. */
@@ -22,7 +29,7 @@ const KIOSK_QUEUE = Array.from({ length: 6 }, (_, i) => ({
 const FIRST_ID = 700_000;
 
 enum Stage {
-  /** Driving to the forecourt, or queuing on the road. */
+  /** Driving to the forecourt, or queuing on it. */
   Coming,
   /** Told which pump, and driving to it. */
   ToPump,
@@ -53,19 +60,24 @@ interface Visit {
   pump: Pump | null;
   litres: number;
   paysAtPump: boolean;
-  /** Seconds left before giving up on the queue. */
+  /** Seconds left before giving up on getting here. */
   patience: number;
+  /** Turned in, and queuing on the forecourt. */
+  onSite: boolean;
 }
 
 /**
- * The petrol station in front of the car park. Drivers queue on the public road, so a long queue for
- * fuel holds up shoppers and buses too. In a petrol crisis more drivers come, and the queue itself
- * draws more of them, while tankers are slow to arrive.
+ * The petrol station in front of the car park. Drivers queue on the forecourt, beside the kiosk.
+ * Before that queue would reach the road, staff put cones across the way in, and drivers carry on
+ * past, so the road keeps moving. In a petrol crisis more drivers come, and the queue itself draws
+ * more of them, while tankers are slow to arrive.
  */
 export class Forecourt {
   served = 0;
   litres = 0;
   turnedAway = 0;
+  /** Drivers who found the way in coned off, and carried on past. */
+  closedOut = 0;
   /** Litres in the underground tanks, less what has already been promised to drivers at the pumps. */
   tank: number;
   readonly pumps: Pump[];
@@ -116,6 +128,12 @@ export class Forecourt {
     return this.visits.filter((visit) => visit.stage === Stage.Coming).length;
   }
 
+  /** Cones across the way in: the tanks are dry, or there is no more room to queue. */
+  get closed(): boolean {
+    const onSite = this.visits.filter((visit) => visit.stage === Stage.Coming && visit.onSite);
+    return this.dry || onSite.length >= FUEL.waitOnSite;
+  }
+
   /** Drivers out of their cars, for drawing. */
   get drivers(): Walker[] {
     return this.visits.flatMap((visit) => (visit.driver ? [visit.driver] : []));
@@ -147,6 +165,8 @@ export class Forecourt {
       profit: this.litres * FUEL.marginPerLitre - kiosk,
       queue: this.queue,
       turnedAway: this.turnedAway,
+      closedOut: this.closedOut,
+      closed: this.closed,
       tankFill: Math.max(0, this.tank) / FUEL.tankLitres,
       dry: this.dry,
       tankerDue: this.tanker !== null,
@@ -170,7 +190,7 @@ export class Forecourt {
   private addDriver(): void {
     const car = this.carPark.newVehicle(VehicleKind.Car);
     Object.assign(car, { x: ROAD_ENDS.left + this.rng() * 10, y: NEAR_LANE, fuel: true });
-    car.legs = [{ to: QUEUE_HEAD, speed: OUTSIDE.roadSpeed, wait: FOREVER }];
+    car.legs = [{ to: { x: F.entryX, y: NEAR_LANE }, speed: OUTSIDE.roadSpeed }];
     this.carPark.enterRoad(car, this.clock);
     const [fewest, most] = this.crisis ? FUEL_CRISIS.litres : FUEL.litres;
     const wanted = randomRange(this.rng, fewest, most);
@@ -186,6 +206,7 @@ export class Forecourt {
         this.rng,
         ...((this.crisis ? FUEL_CRISIS.patience : FUEL.patience) as readonly [number, number]),
       ),
+      onSite: false,
     });
   }
 
@@ -193,9 +214,10 @@ export class Forecourt {
     const { car } = visit;
     switch (visit.stage) {
       case Stage.Coming: {
-        visit.patience -= dt;
-        if (visit.patience <= 0) {
-          this.giveUp(visit);
+        if (!visit.onSite) {
+          visit.patience -= dt;
+          if (visit.patience <= 0) this.giveUp(visit);
+          else if (car.x >= SIGHT_X && Math.abs(car.y - NEAR_LANE) < 0.3) this.turnIn(visit);
           break;
         }
         const atHead = car.stopped && car.legs[0]?.to === QUEUE_HEAD;
@@ -241,6 +263,23 @@ export class Forecourt {
     return null;
   }
 
+  /** In to queue on the forecourt, or on past if the way in is coned off. */
+  private turnIn(visit: Visit): void {
+    const { car } = visit;
+    if (this.closed) {
+      this.closedOut++;
+      this.leave(visit, [{ to: { x: ROAD_ENDS.right, y: NEAR_LANE }, speed: OUTSIDE.roadSpeed }]);
+      return;
+    }
+    visit.onSite = true;
+    car.legs = [
+      { to: { x: F.entryX, y: NEAR_LANE }, speed: OUTSIDE.roadSpeed },
+      { to: GATE, speed: OUTSIDE.laneSpeed },
+      { to: QUEUE_TAIL, speed: OUTSIDE.laneSpeed },
+      { to: QUEUE_HEAD, speed: OUTSIDE.laneSpeed, wait: FOREVER },
+    ];
+  }
+
   private sendToPump(visit: Visit, pump: Pump): void {
     const { car } = visit;
     visit.litres = Math.min(visit.litres, this.tank);
@@ -250,7 +289,6 @@ export class Forecourt {
     visit.stage = Stage.ToPump;
     car.stopped = false;
     car.legs = [
-      { to: { x: F.entryX, y: NEAR_LANE }, speed: OUTSIDE.laneSpeed },
       { to: { x: F.entryX, y: pump.lane }, speed: OUTSIDE.laneSpeed },
       { to: { x: pump.x, y: pump.lane }, speed: OUTSIDE.laneSpeed, wait: FOREVER },
     ];
@@ -355,14 +393,23 @@ export class Forecourt {
   }
 
   private giveUp(visit: Visit): void {
-    const { car } = visit;
     this.turnedAway++;
+    // Anybody already on the forecourt goes back out the way they came in.
+    const back = visit.onSite ? [QUEUE_TAIL, GATE, { x: F.entryX, y: NEAR_LANE }] : [];
+    this.leave(visit, [
+      ...back.map((to) => ({ to, speed: OUTSIDE.laneSpeed })),
+      { to: { x: ROAD_ENDS.right, y: NEAR_LANE }, speed: OUTSIDE.roadSpeed },
+    ]);
+  }
+
+  /** They are now ordinary traffic, and pass the forecourt like anybody else. */
+  private leave(visit: Visit, legs: Leg[]): void {
+    const { car } = visit;
     visit.stage = Stage.Leaving;
     car.fuel = false;
     car.stopped = false;
-    car.legs = [{ to: { x: ROAD_ENDS.right, y: NEAR_LANE }, speed: OUTSIDE.roadSpeed }];
+    car.legs = legs;
     if (this.carPark.offRoad.includes(car)) this.carPark.remove(car);
-    // They are now ordinary traffic, and pass the queue like anybody else.
     this.visits = this.visits.filter((each) => each !== visit);
   }
 

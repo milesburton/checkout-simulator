@@ -230,10 +230,12 @@ describe('outside', () => {
   it('holds customers up, and loses some, when too many drive here at once', () => {
     const quiet = run({ customersPerMinute: 5 }).traffic;
     const busy = run({ customersPerMinute: 25 }).traffic;
-    expect(quiet.turnedAway).toBe(0);
+    expect(quiet.turnedAway + quiet.drovePast).toBe(0);
     expect(quiet.avgDelaySeconds).toBeLessThan(10);
-    expect(busy.turnedAway).toBeGreaterThan(20);
-    expect(busy.avgDelaySeconds).toBeGreaterThan(30);
+    // Most now see the 'Car park full' sign and drive on, rather than give up after queuing.
+    expect(busy.turnedAway + busy.drovePast).toBeGreaterThan(20);
+    // Less than when everybody queued on the road for a space, but still held up.
+    expect(busy.avgDelaySeconds).toBeGreaterThan(quiet.avgDelaySeconds + 10);
   });
 
   it('holds traffic up behind a bus', () => {
@@ -454,17 +456,27 @@ describe('weather and season', () => {
 
 describe('shelf fillers', () => {
   it('keep a store with no cashiers stocked, and are paid at the shop-floor rate', () => {
-    const fill = (shelfFillers: number) => {
-      const store = new Store({ opensAt: 12, selfCheckoutRatio: 1, guardians: 3, shelfFillers });
-      store.advance(TRADING.before + 3 * 3600);
-      return store.getStats();
-    };
+    // Over several seeds: how full the shelves are without fillers depends a lot on when people come.
+    const seeds = [1, 2, 3];
+    const fill = (shelfFillers: number) =>
+      seeds.map((seed) => {
+        const config = { seed, opensAt: 12, selfCheckoutRatio: 1, guardians: 3, shelfFillers };
+        const store = new Store(config);
+        store.advance(TRADING.before + 3 * 3600);
+        return store.getStats();
+      });
+    const mean = (runs: StoreStats[], of: (stats: StoreStats) => number): number =>
+      runs.reduce((sum, stats) => sum + of(stats), 0) / runs.length;
     const without = fill(0);
     const withTwo = fill(2);
-    expect(withTwo.shelfFill).toBeGreaterThan(without.shelfFill + 0.2);
-    expect(withTwo.missedSales).toBeLessThanOrEqual(without.missedSales);
-    expect(withTwo.wages.shopFloor).toBeGreaterThan(2 * 3 * ECONOMICS.shopFloorPerHour);
-    expect(withTwo.wages.warehouse).toBeCloseTo(without.wages.warehouse);
+    expect(mean(withTwo, (each) => each.shelfFill)).toBeGreaterThan(
+      mean(without, (each) => each.shelfFill) + 0.2,
+    );
+    expect(mean(withTwo, (each) => each.missedSales)).toBeLessThanOrEqual(
+      mean(without, (each) => each.missedSales),
+    );
+    expect(withTwo[0].wages.shopFloor).toBeGreaterThan(2 * 3 * ECONOMICS.shopFloorPerHour);
+    expect(withTwo[0].wages.warehouse).toBeCloseTo(without[0].wages.warehouse);
   });
 
   it('wait in the stockroom when no shelf needs filling', () => {

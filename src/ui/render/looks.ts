@@ -35,6 +35,8 @@ export const STAFF_COLOURS = {
   courier: '#12b5ad',
   warehouse: '#8a5a2e',
   orders: '#d6457f',
+  /** High-visibility orange, apart from the guardians' yellow. */
+  marshal: '#f47c20',
 } as const;
 
 export const UMBRELLAS = ['#2c3a55', '#b3261e', '#3b3f42', '#d8a92c', '#4a7a5a'];

@@ -66,6 +66,10 @@
         <output for="order-staff" id="order-staff-value"></output>
         <input type="range" id="order-staff" min="0" max="4" step="1" />
 
+        <label for="marshals">Traffic marshals in the car park</label>
+        <output for="marshals" id="marshals-value"></output>
+        <input type="range" id="marshals" min="0" max="2" step="1" />
+
         <label for="shelf-fillers">Shelf fillers</label>
         <output for="shelf-fillers" id="shelf-fillers-value"></output>
         <input type="range" id="shelf-fillers" min="0" max="6" step="1" />
@@ -356,6 +360,10 @@
             <dt>Petrol station kiosk</dt>
             <dd id="stat-wage-forecourt"></dd>
           </div>
+          <div>
+            <dt>Traffic marshals</dt>
+            <dd id="stat-wage-marshals"></dd>
+          </div>
         </dl>
         <h3>Petrol station</h3>
         <dl class="stats">
@@ -376,6 +384,10 @@
             <dd id="stat-fuel-away"></dd>
           </div>
           <div>
+            <dt>Drove past the cones</dt>
+            <dd id="stat-fuel-closed"></dd>
+          </div>
+          <div>
             <dt>Fuel sold</dt>
             <dd id="stat-fuel-sold"></dd>
           </div>
@@ -387,16 +399,32 @@
         <h3>Getting here</h3>
         <dl class="stats">
           <div>
+            <dt>Car park</dt>
+            <dd id="stat-car-park"></dd>
+          </div>
+          <div>
             <dt>Avg delay parking</dt>
             <dd id="stat-parking-delay"></dd>
+          </div>
+          <div>
+            <dt>Avg time from turning to space</dt>
+            <dd id="stat-parking-time"></dd>
           </div>
           <div>
             <dt>Waiting for a space</dt>
             <dd id="stat-parking-queue"></dd>
           </div>
           <div>
-            <dt>Drivers who gave up</dt>
+            <dt>Drivers who gave up waiting</dt>
             <dd id="stat-turned-away"></dd>
+          </div>
+          <div>
+            <dt>Drove past the full sign</dt>
+            <dd id="stat-drove-past"></dd>
+          </div>
+          <div>
+            <dt>Queuing on the road now (most)</dt>
+            <dd id="stat-road-queue"></dd>
           </div>
           <div>
             <dt>Went home by bus</dt>

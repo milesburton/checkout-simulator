@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FUEL, OUTSIDE } from '../../src/data';
-import { CAR_PARK, CarPark, MIDDLE_LANE, NEAR_LANE } from '../../src/sim/CarPark';
+import { CAR_PARK, CarPark, NEAR_LANE } from '../../src/sim/CarPark';
 import { conditionsFor } from '../../src/sim/conditions';
 import { Forecourt } from '../../src/sim/Forecourt';
 import { Store } from '../../src/sim/Store';
@@ -85,27 +85,40 @@ describe('petrol station', () => {
     expect(tooClose).toBe(0);
   });
 
-  it('lets other traffic pull out and pass the queue', () => {
+  it('keeps its queue off the road, and cones off the way in before it would reach it', () => {
+    const { carPark, forecourt, run } = forecourtAlone({ crisis: true });
+    let closed = 0;
+    for (let second = 0; second < 2400; second++) {
+      run(1);
+      const waiting = carPark.vehicles.filter((each) => each.fuel && each.stopped);
+      // Waiting for fuel only ever happens on the forecourt.
+      expect(waiting.every((each) => each.y < CAR_PARK.road.top)).toBe(true);
+      expect(forecourt.queue).toBeLessThanOrEqual(FUEL.waitOnSite + 3);
+      if (forecourt.closed) closed++;
+    }
+    const stats = forecourt.stats();
+    expect(closed).toBeGreaterThan(60);
+    expect(stats.closedOut).toBeGreaterThan(10);
+    expect(stats.served).toBeGreaterThan(50);
+  });
+
+  it('lets other traffic pass a driver slowing to turn in', () => {
     const { carPark, run } = forecourtAlone({ crisis: true });
     run(1500);
     const passing = carPark.newVehicle(VehicleKind.Car);
     const end = { x: 120, y: NEAR_LANE };
-    Object.assign(passing, { x: CAR_PARK.forecourt.queueX - 40, y: NEAR_LANE });
+    Object.assign(passing, { x: CAR_PARK.forecourt.entryX - 40, y: NEAR_LANE });
     passing.legs = [{ to: end, speed: OUTSIDE.roadSpeed }];
     carPark.vehicles.push(passing);
-    let overtook = false;
-    for (let t = 0; t < 120 && passing.legs.length > 0; t += 1) {
-      run(1);
-      if (Math.abs(passing.y - MIDDLE_LANE) < 0.1) overtook = true;
-    }
-    expect(passing.x).toBeGreaterThan(CAR_PARK.forecourt.queueX);
-    expect(overtook || passing.legs.length === 0).toBe(true);
+    for (let t = 0; t < 60 && passing.legs.length > 0; t += 1) run(1);
+    expect(passing.legs).toHaveLength(0);
+    expect(passing.held).toBeLessThan(OUTSIDE.overtakeAfter + 5);
   });
 });
 
 describe('petrol crisis', () => {
   const average = (config: object, seeds = [1, 2]) => {
-    const totals = { queue: 0, served: 0, delay: 0, turnedAway: 0 };
+    const totals = { queue: 0, served: 0, delay: 0, turnedAway: 0, closedOut: 0 };
     for (const seed of seeds) {
       const store = new Store({ seed, ...config });
       let queue = 0;
@@ -118,16 +131,19 @@ describe('petrol crisis', () => {
       totals.served += fuel.served / seeds.length;
       totals.delay += traffic.avgDelaySeconds / seeds.length;
       totals.turnedAway += traffic.turnedAway / seeds.length;
+      totals.closedOut += fuel.closedOut / seeds.length;
     }
     return totals;
   };
 
-  it('brings long queues for fuel that hold up the shoppers too', () => {
+  it('brings more drivers than the forecourt can take, who carry on past rather than queue', () => {
     const normal = average({});
     const panic = average({ event: crisis });
     expect(panic.served).toBeGreaterThan(normal.served * 1.5);
-    expect(panic.queue).toBeGreaterThan(normal.queue + 10);
-    expect(panic.delay + panic.turnedAway).toBeGreaterThan(normal.delay + normal.turnedAway);
+    // The queue stops where the forecourt does, and the rest drive on.
+    expect(panic.queue).toBeLessThanOrEqual(FUEL.waitOnSite + 3);
+    expect(panic.closedOut).toBeGreaterThan(normal.closedOut + 20);
+    expect(panic.delay).toBeLessThan(normal.delay + 15);
   });
 
   it('counts fuel in the profit, and the kiosk in the wages', () => {

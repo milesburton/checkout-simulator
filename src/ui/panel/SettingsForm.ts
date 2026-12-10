@@ -19,6 +19,9 @@ const INCIDENT_LENGTHS: readonly (readonly [number, string])[] = [
   [24, 'The rest of the day'],
 ];
 
+/** What each number of traffic marshals does. */
+const MARSHAL_TEXT = ['None: the sign only', '1, at the turning', '2, and one in the lanes'];
+
 /** The settings form: what it says, and whether a reset is needed to apply it. */
 export class SettingsForm {
   readonly form = element('controls', HTMLFormElement);
@@ -28,6 +31,7 @@ export class SettingsForm {
     guardians: element('guardians', HTMLInputElement),
     shelfFillers: element('shelf-fillers', HTMLInputElement),
     orderStaff: element('order-staff', HTMLInputElement),
+    marshals: element('marshals', HTMLInputElement),
     opensAt: element('opens-at', HTMLInputElement),
     closesAt: element('closes-at', HTMLInputElement),
     securityGuards: element('security', HTMLInputElement),
@@ -63,6 +67,7 @@ export class SettingsForm {
     inputs.guardians.value = String(config.guardians);
     inputs.shelfFillers.value = String(config.shelfFillers);
     inputs.orderStaff.value = String(config.orderStaff);
+    inputs.marshals.value = String(config.marshals);
     inputs.opensAt.value = String(config.opensAt);
     inputs.closesAt.value = String(config.closesAt);
     inputs.securityGuards.value = String(config.securityGuards);
@@ -101,6 +106,7 @@ export class SettingsForm {
       guardians: this.inputs.guardians.valueAsNumber,
       shelfFillers: this.inputs.shelfFillers.valueAsNumber,
       orderStaff: this.inputs.orderStaff.valueAsNumber,
+      marshals: this.inputs.marshals.valueAsNumber,
       securityGuards: this.inputs.securityGuards.valueAsNumber,
       foodToGo: this.inputs.foodToGo.checked,
       receiptGate: this.inputs.receiptGate.checked,
@@ -146,6 +152,7 @@ export class SettingsForm {
       this.inputs.orderStaff,
       next.orderStaff === 0 ? 'None: guardians hand over' : String(next.orderStaff),
     );
+    show(this.inputs.marshals, MARSHAL_TEXT[next.marshals] ?? String(next.marshals));
     show(this.inputs.securityGuards, String(next.securityGuards));
     const chance = Math.round(next.incidentChance * 100);
     show(this.inputs.incidentChance, chance === 0 ? 'Never' : `${chance}% of days`);
