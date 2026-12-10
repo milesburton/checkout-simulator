@@ -1,6 +1,6 @@
 import { STEP_SECONDS, TILE_SIZE } from '../data';
 import type { Store } from '../sim/Store';
-import { Season, WarehouseState, Weather } from '../sim/types';
+import { CustomerState, Season, WarehouseState, Weather } from '../sim/types';
 import type { Viewport } from '../sim/types';
 import type { TileMap } from '../tileMap';
 import { screenToWorld } from '../utils';
@@ -118,13 +118,19 @@ export class Renderer {
         .map(({ position }) => ({ ...position, spilt: false })),
     ].map(({ x, y, spilt }) => ({ x: x + 0.5, y: y + 0.5, spilt }));
     for (const patch of wetPatches) drawWetFloor(ctx, patch, patch.spilt);
-    for (const guardian of store.guardians) drawGuardianMarkings(ctx, guardian);
+    // Anybody taken ill is drawn with the paramedics, and staff off sick have gone home.
+    const guardians = store.guardians.filter((guardian) => !guardian.isIll);
+    for (const guardian of guardians) drawGuardianMarkings(ctx, guardian);
+    const { call } = store.medical;
 
     const moving: Drawable[] = [
       ...store.checkouts.flatMap((checkout) => checkoutParts(ctx, checkout)),
-      ...store.customers.map((customer) => people.customer(map, customer)),
-      ...store.guardians.map((guardian) => people.guardian(guardian)),
-      ...store.cashiers.map((cashier) => people.cashier(cashier)),
+      ...store.customers
+        .filter(({ state }) => state !== CustomerState.Unwell)
+        .map((customer) => people.customer(map, customer)),
+      ...guardians.map((guardian) => people.guardian(guardian)),
+      ...store.cashiers.filter((each) => !each.isIll).map((cashier) => people.cashier(cashier)),
+      ...(call ? people.ambulance(call) : []),
       ...store.goBacks.map(({ id, position, items, trolley }) => {
         const spot = { x: position.x + 0.5, y: position.y + 0.5 };
         return {

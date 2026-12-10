@@ -282,7 +282,7 @@ export class Customer {
         }
         break;
       default:
-        // Scanning and payment are driven by the checkout.
+        // Scanning and payment are driven by the checkout, and the paramedics move anybody unwell.
         break;
     }
   }
@@ -340,6 +340,12 @@ export class Customer {
   shownTheWay(): void {
     this.cheer += MOOD.shownTheWay;
     if (this.state === CustomerState.Browsing) this.dwellLeft = Math.min(this.dwellLeft, 5);
+  }
+
+  /** Taken ill: they stay where they are until the paramedics take them out. */
+  fallIll(): void {
+    this.state = CustomerState.Unwell;
+    this.path = [];
   }
 
   /** Whether the police are called about them, having been stopped at a self-checkout. */

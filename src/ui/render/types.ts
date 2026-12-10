@@ -1,3 +1,4 @@
+import type { Medic } from '../../sim/Ambulance';
 import type { Vehicle, Walker } from '../../sim/CarPark';
 import type { Cashier } from '../../sim/Cashier';
 import type { Courier } from '../../sim/Courier';
@@ -17,6 +18,7 @@ export type Person =
   | Cashier
   | SecurityGuard
   | Officer
+  | Medic
   | Thief
   | Courier
   | OrderStaff

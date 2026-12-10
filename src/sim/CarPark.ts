@@ -4,8 +4,8 @@ import type { Rng } from '../utils';
 import { DoorLine } from './carPark/DoorLine';
 import { blankVehicle, blankWalker } from './carPark/factory';
 import { Lorry } from './carPark/Lorry';
-import { PoliceCar } from './carPark/PoliceCar';
-import { drive, driveOff, policeDriveOff } from './carPark/driving';
+import { AMBULANCE_CALLOUT, EmergencyVehicle, POLICE_CALLOUT } from './carPark/EmergencyVehicle';
+import { drive, driveOff, emergencyDriveOff } from './carPark/driving';
 import {
   BAY_COUNT,
   BUS_DOOR,
@@ -26,6 +26,7 @@ import {
   doorway,
   entranceDoor,
   exitDoor,
+  isEmergency,
   isParkingBay,
   laneOf,
   nearestReturn,
@@ -41,7 +42,9 @@ import type { Point } from './types';
 
 export {
   CAR_PARK,
+  MEDIC_IDS,
   MIDDLE_LANE,
+  PATIENT_IDS,
   NEAR_LANE,
   ROAD_ENDS,
   VEHICLE_LENGTH,
@@ -81,8 +84,10 @@ export class CarPark implements Street {
   /** When somebody last got into each vehicle. */
   private readonly lastAboard = new WeakMap<Vehicle, number>();
   private nextBus: number = OUTSIDE.firstBus;
-  private readonly lorry = new Lorry();
-  private readonly policeCar = new PoliceCar();
+  /** The delivery lorry, and the police car and ambulance when they are called. */
+  readonly lorry = new Lorry(this);
+  readonly police = new EmergencyVehicle(this, POLICE_CALLOUT);
+  readonly ambulance = new EmergencyVehicle(this, AMBULANCE_CALLOUT);
   private clock = 0;
   private nextId = 0;
   private untilPasser = 2;
@@ -249,30 +254,6 @@ export class CarPark implements Street {
     this.walkers.push(thief);
   }
 
-  /** Sets a lorry off towards the stockroom. It has WAREHOUSE.notice seconds to get there. */
-  sendLorry(): void {
-    this.lorry.send(this);
-  }
-
-  /** Traffic can make it late. */
-  get lorryIsIn(): boolean {
-    return this.lorry.isIn;
-  }
-
-  lorryLeaves(): void {
-    this.lorry.leave();
-  }
-
-  /** Officers will walk in at the given time. */
-  expectPolice(at: number): void {
-    this.policeCar.expect(at);
-  }
-
-  /** They have come out again, with whoever they arrested. */
-  policeLeave(thieves: readonly number[]): void {
-    this.policeCar.leave(this, thieves);
-  }
-
   /** The store clock at the last update. */
   get now(): number {
     return this.clock;
@@ -280,7 +261,8 @@ export class CarPark implements Street {
 
   update(dt: number, clock: number): void {
     this.clock = clock;
-    this.policeCar.update(this);
+    this.police.update();
+    this.ambulance.update();
     this.runBuses();
     this.scheduled = this.scheduled.filter(({ at, vehicle }) => {
       if (at > clock) return true;
@@ -484,12 +466,13 @@ export class CarPark implements Street {
     if (!step) {
       // In the car, as soon as it is there to get into.
       const { boards } = walker;
-      if (boards?.kind === VehicleKind.Police) {
+      if (boards && isEmergency(boards.kind)) {
         // Nobody is left behind.
         const party = this.walkers.filter((each) => each.boards === boards);
         if (party.some((each) => each.steps.length > 0)) return;
         for (const each of party) each.boards = null;
-        policeDriveOff(boards);
+        boards.aboard = party.length;
+        emergencyDriveOff(boards);
         return;
       }
       if (boards?.kind === VehicleKind.Taxi && !walker.gettingIn) {

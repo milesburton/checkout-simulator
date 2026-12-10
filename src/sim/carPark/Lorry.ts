@@ -7,8 +7,11 @@ import type { Street, Vehicle } from './types';
 export class Lorry {
   private vehicle: Vehicle | null = null;
 
-  /** Sets a lorry off towards the stockroom. */
-  send(street: Street): void {
+  constructor(private readonly street: Street) {}
+
+  /** Sets a lorry off towards the stockroom. It has WAREHOUSE.notice seconds to get there. */
+  send(): void {
+    const { street } = this;
     const lorry = street.newVehicle(VehicleKind.Lorry);
     Object.assign(lorry, { x: ROAD_ENDS.left, y: NEAR_LANE, bay: DOCK_BAY });
     lorry.legs = [

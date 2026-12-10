@@ -36,6 +36,8 @@ export function blankWalker(
     profile,
     isThief: false,
     isOfficer: false,
+    isMedic: false,
+    isPatient: false,
     isMotorist: false,
     position: { ...from },
     load,

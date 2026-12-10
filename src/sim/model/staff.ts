@@ -15,6 +15,10 @@ export enum GuardianState {
   Restocking = 'Restocking',
   HandingOver = 'Sorting out a delivery order',
   CoolingOff = 'Taking a few minutes after a row',
+  FirstAid = 'Giving first aid',
+  /** Taken ill and waiting for the ambulance, and then gone home for the day. */
+  Unwell = 'Taken ill',
+  OffSick = 'Off sick',
 }
 
 export enum WarehouseState {
@@ -51,4 +55,7 @@ export enum CashierState {
   GoingOnBreak = 'Going on a break',
   OnBreak = 'On a break',
   Returning = 'Returning to the till',
+  /** Taken ill and waiting for the ambulance, and then gone home for the day. */
+  Unwell = 'Taken ill',
+  OffSick = 'Off sick',
 }

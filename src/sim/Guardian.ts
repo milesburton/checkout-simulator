@@ -73,6 +73,39 @@ export class Guardian {
     return this.path.length === 0;
   }
 
+  /** Taken ill or gone home ill: either way, off for the rest of the day. */
+  get isIll(): boolean {
+    return this.state === GuardianState.Unwell || this.state === GuardianState.OffSick;
+  }
+
+  /** Whether they could drop what they are doing: patrolling, with no job in hand. */
+  get isFree(): boolean {
+    return this.state === GuardianState.Patrolling && !this.run;
+  }
+
+  /** Taken ill while patrolling. Off for the rest of the day. */
+  fallIll(): void {
+    this.state = GuardianState.Unwell;
+    this.path = [];
+    this.shopper = null;
+    this.focus = null;
+  }
+
+  /** Goes to `spot` beside somebody who has been taken ill, and stays with them. */
+  giveFirstAid(spot: Point, patient: Point, map: TileMap): void {
+    this.state = GuardianState.FirstAid;
+    this.shopper = null;
+    this.focus = patient;
+    this.path = map.findPath(this.position, spot) ?? [];
+  }
+
+  /** The paramedics have taken over. */
+  endFirstAid(): void {
+    this.state = GuardianState.Patrolling;
+    this.focus = null;
+    this.timer = 0;
+  }
+
   update(dt: number, world: GuardianWorld): void {
     if (this.state === GuardianState.Patrolling) {
       const courier = world.claimCourier();

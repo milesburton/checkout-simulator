@@ -1,5 +1,4 @@
 import { OUTSIDE } from '../../data';
-import { VehicleKind } from '../types';
 import type { Point } from '../types';
 import {
   CAR_PARK,
@@ -10,6 +9,7 @@ import {
   WAY_OUT,
   bayCentre,
   bayHeading,
+  isEmergency,
   laneOf,
 } from './layout';
 import type { Vehicle, Walker } from './types';
@@ -39,8 +39,8 @@ export function drive(
   if (distance > 0.01) {
     const ux = dx / distance;
     const uy = dy / distance;
-    // Everybody makes way for the police.
-    const yields = vehicle.pushing === 0 && vehicle.kind !== VehicleKind.Police;
+    // Everybody makes way for the police and ambulances.
+    const yields = vehicle.pushing === 0 && !isEmergency(vehicle.kind);
     const blocker = yields ? blockerOf(vehicle, ux, uy, moving, walkers) : null;
     if (blocker) {
       vehicle.waited += dt;
@@ -128,8 +128,8 @@ function blockerOf(
   return person ? 'person' : null;
 }
 
-/** Pulls away from the kerb outside the exit. */
-export function policeDriveOff(car: Vehicle): void {
+/** A police car or an ambulance pulls away from the kerb outside the store. */
+export function emergencyDriveOff(car: Vehicle): void {
   const lane = CAR_PARK.lanes[0] + CAR_PARK.laneWidth / 2;
   car.bay = null;
   car.legs = [

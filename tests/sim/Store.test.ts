@@ -201,7 +201,9 @@ describe('getStats', () => {
     store.advance(2400);
     const stats = store.getStats();
     expect(stats.customersServed).toBeGreaterThan(0);
-    expect(stats.customersServed + stats.customersAbandoned + stats.customersInStore).toBe(
+    // Anybody taken ill leaves in an ambulance, and is counted as neither.
+    const { customersServed, customersAbandoned, customersInStore, medical } = stats;
+    expect(customersServed + customersAbandoned + customersInStore + medical.customersIll).toBe(
       stats.totalCustomers,
     );
     expect(stats.lanes.self.served + stats.lanes.manned.served).toBe(stats.customersServed);

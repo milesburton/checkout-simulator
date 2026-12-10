@@ -57,6 +57,7 @@ export class MiniMap {
       this.dot(position, STAFF_COLOURS.security, 4);
     }
     for (const { position } of store.police?.officers ?? []) this.dot(position, '#2a62d8', 5);
+    for (const { position } of store.medical.call?.medics ?? []) this.dot(position, '#174a31', 5);
     for (const { position } of store.couriers) this.dot(position, STAFF_COLOURS.courier, 4);
     for (const { position } of store.warehouseWorkers) {
       this.dot(position, STAFF_COLOURS.warehouse, 3);

@@ -147,8 +147,6 @@ export function drawSigns(ctx: Ctx, store: Store): void {
   const freezerSign = project(wallX + 6, freezer + 2, 54);
   sign(ctx, 'Freezer −20°C', freezerSign, '#2f6f9e', store.stockroom.fill('frozen'));
   sign(ctx, 'Staff restaurant', project(wallX + 6, dividerY + 1, 42), '#3f6f9a');
-  const { counter } = LAYOUT.collection;
-  sign(ctx, 'Order collection', project(counter.x, counter.from, 60), '#0b7f79');
   for (const [text, door] of [
     ['Entrance', entrance],
     ['Exit', exit],

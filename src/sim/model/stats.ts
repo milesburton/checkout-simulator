@@ -38,6 +38,17 @@ export interface SecurityStats {
   lostToAlarm: number;
 }
 
+/** People taken ill, and the ambulances called for them. */
+export interface MedicalStats {
+  customersIll: number;
+  staffIll: number;
+  /** Ambulances called, and the average seconds from the call until the crew walked in. */
+  ambulanceCalls: number;
+  avgResponseSeconds: number;
+  /** Seconds that guardians spent giving first aid, getting there included. */
+  firstAidSeconds: number;
+}
+
 export interface TrafficStats {
   /** Drivers who have parked, and the average seconds they were held up on the way. */
   parked: number;
@@ -208,6 +219,7 @@ export interface StoreStats {
   /** Share of the toilet roll shelves that is stocked, 0 to 1. */
   toiletRollFill: number;
   security: SecurityStats;
+  medical: MedicalStats;
   deliveries: DeliveryStats;
   tempers: TemperStats;
   access: AccessStats;

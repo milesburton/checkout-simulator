@@ -64,6 +64,8 @@ export enum CustomerState {
   AwaitingHelp = 'Waiting for help',
   Paying = 'Paying',
   AtGate = 'Scanning receipt to get out',
+  /** Taken ill: they stay where they are until the paramedics take them out. */
+  Unwell = 'Taken ill',
   Leaving = 'Leaving',
   Gone = 'Gone',
 }

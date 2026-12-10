@@ -1,3 +1,4 @@
+import type { AmbulanceCall } from '../../sim/Ambulance';
 import type { Cashier } from '../../sim/Cashier';
 import type { Courier } from '../../sim/Courier';
 import type { Customer } from '../../sim/Customer';
@@ -9,6 +10,7 @@ import type { SecurityGuard } from '../../sim/SecurityGuard';
 import type { WarehouseWorker } from '../../sim/Stockroom';
 import type { Thief } from '../../sim/Thief';
 import {
+  AmbulanceState,
   CashierState,
   CustomerProfile,
   CustomerState,
@@ -26,12 +28,14 @@ import type { Point } from '../../sim/types';
 import { LAYOUT } from '../../tileMap';
 import type { TileMap } from '../../tileMap';
 import { project } from '../../utils';
+import { noise } from '../paint';
 import type { Ctx } from '../paint';
 import {
   Action,
   Carrying,
   PERSON_HEIGHT,
   drawMoodFace,
+  drawPatient,
   drawPerson,
   drawShopper,
 } from '../peopleArt';
@@ -44,7 +48,9 @@ import {
   carryingFor,
   courierLook,
   customerAction,
+  medicLook,
   officerLook,
+  patientLook,
 } from './looks';
 import type { Motion } from './Motion';
 import { sign } from './overlays';
@@ -100,6 +106,7 @@ export class PeopleParts {
     let facing: Point | null = run?.filling ?? null;
     if (request && state === GuardianState.Assisting) facing = request.checkout.spot.stand;
     if (state === GuardianState.HandingOver) facing = guardian.courier?.position ?? null;
+    if (state === GuardianState.FirstAid) facing = guardian.focus;
     let action = Action.Talking;
     if (state === GuardianState.Patrolling) {
       facing = guardian.focus;
@@ -228,6 +235,28 @@ export class PeopleParts {
         action,
       });
     });
+  }
+
+  /** The patient, on the floor or on the stretcher, and the paramedics with them. */
+  ambulance(call: AmbulanceCall): Drawable[] {
+    const { patient, medics, state, onStretcher } = call;
+    const spot = { x: patient.position.x + 0.5, y: patient.position.y + 0.5 };
+    const heading = onStretcher ? call.heading : noise(patient.id, 43) * Math.PI * 2;
+    const look = patientLook(patient.id, patient.profile);
+    const parts: Drawable[] = [
+      {
+        depth: spot.x + spot.y,
+        draw: () => drawPatient(this.ctx, { ...spot, heading }, look, onStretcher),
+      },
+    ];
+    for (const medic of medics) {
+      // One sees to the patient while the other takes notes.
+      let action = medic.id === 0 ? Action.Reaching : Action.Writing;
+      if (state !== AmbulanceState.Treating) action = Action.Talking;
+      const look = { ...medicLook(medic.id, onStretcher), action };
+      parts.push(this.person(medic, onStretcher ? null : patient.position, look));
+    }
+    return parts;
   }
 
   thief(thief: Thief): Drawable {

@@ -44,6 +44,8 @@ export const CAR_PARK = {
   taxiRank: { x: 20, y: MAP_HEIGHT + 5.4 },
   /** Where a police car pulls up, against the kerb just past the exit. */
   policeStop: { x: 30, y: MAP_HEIGHT + 4.1 },
+  /** Where an ambulance pulls up, against the kerb beside the entrance and clear of its crossing. */
+  ambulanceStop: { x: 0.6, y: MAP_HEIGHT + 4.1 },
   /** Before the turning into the car park, so a bus holds up whoever wants to turn in. */
   busStop: { x: -27, y: MAP_HEIGHT + 45.8 },
   /** Just ahead of where the bus stops, so that its front door opens beside the queue. */
@@ -106,14 +108,24 @@ export const VEHICLE_LENGTH: Readonly<Record<VehicleKind, number>> = {
   [VehicleKind.Bus]: 9,
   [VehicleKind.Lorry]: 10,
   [VehicleKind.Police]: 4.1,
+  [VehicleKind.Ambulance]: 5.2,
   [VehicleKind.Tanker]: 10,
 };
 
 /** Not a number that any parking bay has. */
 export const DOCK_BAY = 10_000;
 export const POLICE_BAY = 10_001;
+export const AMBULANCE_BAY = 10_002;
 /** Well clear of the numbers that visitors have. */
 export const OFFICER_IDS = [900_001, 900_002];
+export const MEDIC_IDS = [900_011, 900_012];
+/** Staff taken away in an ambulance have these added to their own number. */
+export const PATIENT_IDS = { cashier: 910_000, guardian: 920_000 } as const;
+
+/** Police cars and ambulances, which everybody makes way for. */
+export function isEmergency(kind: VehicleKind): boolean {
+  return kind === VehicleKind.Police || kind === VehicleKind.Ambulance;
+}
 
 export function isParkingBay(bay: number): boolean {
   const column = bay % CAR_PARK.baysPerRow;
@@ -162,11 +174,9 @@ export function taxiRoute(door: Point): Point[] {
   return [door, { x: door.x, y: PATH_Y }, { x, y: PATH_Y }, { x, y: y - 1.6 }];
 }
 
-/** From the exit to the kerb beside the police car. */
-export function policeRoute(): Point[] {
-  const door = exitDoor();
-  const { x, y } = CAR_PARK.policeStop;
-  return [door, { x: door.x, y: PATH_Y - 0.5 }, { x: x - 1, y: y - 1.3 }];
+/** From a door to `side`, beside a police car or behind an ambulance. */
+export function crewRoute(door: Point, side: Point): Point[] {
+  return [door, { x: door.x, y: PATH_Y - 0.5 }, side];
 }
 
 export function rowOf(bay: number): (typeof CAR_PARK.rows)[number] {
@@ -195,7 +205,7 @@ export function laneOf(bay: number): number {
 
 /** Everybody parks nose in, except that lorries back up to the dock. */
 export function bayHeading(bay: number): number {
-  if (bay === DOCK_BAY || bay === POLICE_BAY) return 0;
+  if (bay === DOCK_BAY || bay === POLICE_BAY || bay === AMBULANCE_BAY) return 0;
   return laneOf(bay) < bayCentre(bay).y ? Math.PI / 2 : -Math.PI / 2;
 }
 

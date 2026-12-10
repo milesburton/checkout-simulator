@@ -91,10 +91,10 @@ export class BackOfHouse implements WarehouseWorld {
       }
       this.lorry = new LorryVisit(due);
       this.nextLorry = due + gap;
-      store.carPark.sendLorry();
+      store.carPark.lorry.send();
       return;
     }
-    if (!lorry.docked && store.clock >= lorry.due && store.carPark.lorryIsIn) {
+    if (!lorry.docked && store.clock >= lorry.due && store.carPark.lorry.isIn) {
       lorry.docked = true;
       this.shelves.lorryArrived();
       store.notice(`Lorry at the stockroom with ${lorry.toUnload} pallets`);
@@ -102,7 +102,7 @@ export class BackOfHouse implements WarehouseWorld {
     if (lorry.isFinished) {
       store.totals.lorries++;
       this.lorry = null;
-      store.carPark.lorryLeaves();
+      store.carPark.lorry.leave();
       store.notice('Lorry unloaded, leaving with the empties');
     }
   }

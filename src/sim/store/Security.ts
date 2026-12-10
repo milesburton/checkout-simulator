@@ -170,7 +170,7 @@ export class Security implements PoliceWorld, SecurityWorld, ThiefWorld {
       if (!this.heldThief() && this.suspects.length === 0) return;
       const response = randomRange(this.policeRng, ...POLICE.response);
       this.police = new PoliceVisit(store.clock + response);
-      store.carPark.expectPolice(this.police.arrivesAt);
+      store.carPark.police.expect(this.police.arrivesAt);
       return;
     }
     const { police } = this;
@@ -181,7 +181,7 @@ export class Security implements PoliceWorld, SecurityWorld, ThiefWorld {
     if (before === PoliceState.OnTheWay) store.notice('Police have arrived');
     if (police.state !== PoliceState.Gone) return;
     store.totals.policeVisits++;
-    store.carPark.policeLeave(police.custody.map(({ id }) => id));
+    store.carPark.police.leave(police.custody.map(({ id }) => ({ id, profile: null })));
     const count = police.custody.length;
     const taken = count === 1 ? 'a thief' : `${count} thieves`;
     store.notice(count === 0 ? 'Police have left' : `Police took ${taken} away`);

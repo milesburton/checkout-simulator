@@ -10,7 +10,7 @@ import { outdoorFixtures, visible } from '../groundsArt';
 import type { View } from '../groundsArt';
 import { noise, pick } from '../paint';
 import type { Ctx } from '../paint';
-import { Action, Carrying, drawPerson, drawShopper } from '../peopleArt';
+import { Action, Carrying, drawPatient, drawPerson, drawShopper } from '../peopleArt';
 import { drawVehicle } from '../vehicleArt';
 import { UMBRELLAS, courierLook, walkerLook } from './looks';
 import type { Motion } from './Motion';
@@ -82,6 +82,10 @@ export class OutsideParts {
     for (const walker of carPark.walkers) {
       const pose = this.motion.pose(walker, walker.position, null);
       const look = walkerLook(walker, config.seed);
+      if (walker.isPatient) {
+        add(walker.position, 60, () => drawPatient(ctx, pose, look, true));
+        continue;
+      }
       look.time = this.time;
       // Waiting for a bus or a lift, or loading the boot.
       look.action = walker.steps.length > 0 ? Action.Reaching : Action.Phone;

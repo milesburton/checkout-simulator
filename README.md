@@ -43,7 +43,13 @@ customer mood and how many customers would not come back.
 - **App orders:** delivery-app orders come in before their courier sets off. Pickers walk the store
   with a tote and take the items off the shelves, leaving off anything sold out. The desk packs and
   bags them, and checks each courier's code before handing the bag over, so every collection is
-  recorded. With no order staff, guardians hand over orders instead.
+  recorded. With no order staff, guardians hand over orders instead. The desk has its own banner on
+  the wall, like the other departments.
+- **Medical emergencies:** now and then a customer or a member of staff is taken ill. The nearest
+  free guardian gives first aid while an ambulance comes, and two paramedics treat the patient and
+  take them out on a stretcher. A customer's shopping becomes a go-back, but they do not count as a
+  walk-out. A cashier or guardian taken ill is off for the rest of the day, and a cashier's lane stays
+  closed. The rate and the response times are illustrative.
 - **Operations:** shelf stock, shelf fillers, deliveries, staff breaks, theft and security. Shelf
   fillers are the same in every setup; cashiers also fill shelves in quiet spells.
 - **Surroundings:** a shared road, car park, buses, taxis and a petrol station.
@@ -72,13 +78,15 @@ customer mood and how many customers would not come back.
 
 ![Shoppers lining up along the shop front before the doors open](docs/screenshots/opening.png)
 
-![The collection desk, with staff behind the counter and bagged app orders waiting](docs/screenshots/order-collection.png)
+![The collection desk under its Order collection banner, with staff behind the counter and bagged app orders waiting](docs/screenshots/collection-banner.png)
 
-| Self-checkouts                                                                                                    | Customer mood                                                                      |
-| ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| ![Self-checkouts with a guardian and a customer waiting at a locked machine](docs/screenshots/self-checkouts.png) | ![Mood faces over customers queuing, one of them angry](docs/screenshots/mood.png) |
-| **Petrol crisis**                                                                                                 | **Mobility**                                                                       |
-| ![The petrol station during a fuel crisis, with a tanker unloading](docs/screenshots/petrol-crisis.png)           | ![Wheelchair, pushchair and mobility scooter users](docs/screenshots/mobility.png) |
+| Self-checkouts                                                                                                    | Customer mood                                                                                            |
+| ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| ![Self-checkouts with a guardian and a customer waiting at a locked machine](docs/screenshots/self-checkouts.png) | ![Mood faces over customers queuing, one of them angry](docs/screenshots/mood.png)                       |
+| **Petrol crisis**                                                                                                 | **Mobility**                                                                                             |
+| ![The petrol station during a fuel crisis, with a tanker unloading](docs/screenshots/petrol-crisis.png)           | ![Wheelchair, pushchair and mobility scooter users](docs/screenshots/mobility.png)                       |
+| **Taken ill**                                                                                                     | **The ambulance**                                                                                        |
+| ![Two paramedics treating a guardian who collapsed near the self-checkouts](docs/screenshots/paramedics.png)      | ![Paramedics with a stretcher beside the ambulance outside the entrance](docs/screenshots/ambulance.png) |
 
 | Power cut                                                                                                 | Card payments down                                                                                 |
 | --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |

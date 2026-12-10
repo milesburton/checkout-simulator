@@ -14,25 +14,30 @@ export class GoBackPile {
     private readonly stockroom: Stockroom,
   ) {}
 
-  /** Whatever somebody had picked up stays on the floor where they stood. */
+  /** Whatever somebody who walked out had picked up stays on the floor where they stood. */
   leave(customer: Customer): void {
+    this.store.totals.walkedOutValue += customer.picked.reduce((sum, item) => sum + item.price, 0);
+    // An incident says for itself why everybody is leaving.
+    const quiet = customer.walkedOutWhy === WalkOut.Incident;
+    if (this.drop(customer) && customer.profile === CustomerProfile.Bulk && !quiet) {
+      this.store.notice('A shopper walked out and left a full trolley behind');
+    }
+  }
+
+  /** Leaves whatever somebody had picked up on the floor beside them. Returns whether there was any. */
+  drop(customer: Customer): boolean {
+    if (customer.picked.length === 0) return false;
     const { totals } = this.store;
-    totals.walkedOutValue += customer.picked.reduce((sum, item) => sum + item.price, 0);
-    if (customer.picked.length === 0) return;
-    const trolley = customer.profile === CustomerProfile.Bulk;
     this.items.push(
       new GoBack(
         ++totals.goBacks,
         this.store.map.besidePoint(customer.position),
         [...customer.picked],
-        trolley,
+        customer.profile === CustomerProfile.Bulk,
         this.store.clock,
       ),
     );
-    // An incident says for itself why everybody is leaving.
-    if (trolley && customer.walkedOutWhy !== WalkOut.Incident) {
-      this.store.notice('A shopper walked out and left a full trolley behind');
-    }
+    return true;
   }
 
   /**

@@ -26,6 +26,14 @@ export function drawBackWalls(ctx: Ctx, map: TileMap): void {
     wallSign(ctx, 'Stockroom', ((width - SHOP_WIDTH) / 2) * S);
   });
   onSide(ctx, 1, 8, WALL_HEIGHT, () => wallSign(ctx, 'Fresh produce', 2.8 * S));
+  // Over the counter for app orders and the couriers waiting at it, just inside the door.
+  const { counter } = LAYOUT.collection;
+  const banner = { from: counter.from - 1, to: counter.to + 2 };
+  onSide(ctx, 1, banner.to, WALL_HEIGHT, () => {
+    const length = (banner.to - banner.from) * S;
+    rect(ctx, 8, 8, length - 16, 26, '#0b7f79', 3);
+    wallSign(ctx, 'Order collection', length / 2);
+  });
   if (map.hasFoodToGo) {
     const { wallFrom, wallTo } = LAYOUT.foodToGo;
     const middle = ((wallTo - wallFrom + 1) / 2) * S;

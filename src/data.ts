@@ -12,3 +12,4 @@ export * from './config/security';
 export * from './config/customers';
 export * from './config/outside';
 export * from './config/incidents';
+export * from './config/medical';

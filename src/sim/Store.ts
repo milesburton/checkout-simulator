@@ -36,6 +36,7 @@ import { callForHelp } from './store/helpCalls';
 import { Incidents } from './store/Incidents';
 import * as lanes from './store/laneChoice';
 import { recordDeparture } from './store/ledger';
+import { Medical } from './store/Medical';
 import { OrderDesk } from './store/OrderDesk';
 import { Security } from './store/Security';
 import { sanitise } from './store/settings';
@@ -89,6 +90,8 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
   private crowding!: Crowding;
   private staffing!: Staffing;
   private incidents!: Incidents;
+  /** People taken ill, and the ambulance. Public so that tests can make somebody ill. */
+  medical!: Medical;
 
   private ticks = 0;
   private pendingSeconds = 0;
@@ -227,8 +230,9 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
     return this.customers.length === 0 || overrun;
   }
 
+  /** Guardians at work, not counting anybody taken ill. */
   get guardianCount(): number {
-    return this.guardians.length;
+    return this.staffing.guardiansAtWork.length;
   }
 
   /** Restarts the run. The camera and event listeners are kept. */
@@ -292,6 +296,10 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
       dock: this.backOfHouse,
       orders: this.orderDesk,
       sendHome: (id) => this.arrivals.sendHome(id),
+    });
+    this.medical = new Medical(context, this.staffing, this.pile, {
+      customers: () => this.customers,
+      remove: (gone) => (this.customers = this.customers.filter((each) => each !== gone)),
     });
     this.carPark = new CarPark(seed, this.conditions);
     this.forecourt = new Forecourt(seed, this.carPark, {
@@ -526,6 +534,7 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
     this.gate?.update(STEP_SECONDS);
     for (const cashier of this.cashiers) cashier.update(STEP_SECONDS, this.map);
     this.security.update(STEP_SECONDS);
+    this.medical.update(STEP_SECONDS, this.isOpen);
     this.recordDepartures();
     this.orderDesk.record();
     this.forecourt.update(STEP_SECONDS, this.clock);
