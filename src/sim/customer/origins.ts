@@ -1,4 +1,4 @@
-import { CATALOG, MOBILITY, PROFILES } from '../../data';
+import { CATALOG, MOBILITY, PROFILES, PROMOTIONS } from '../../data';
 import { createRng, randomChoice, randomInt, weightedChoice } from '../../utils';
 import type { Rng } from '../../utils';
 import { conditionsFor } from '../conditions';
@@ -31,7 +31,8 @@ export function fillBasket(
 ): CatalogItem[] {
   const spec = PROFILES[profile];
   const everyday = CATALOG.filter((item) => spec.categories.includes(item.category)).map(
-    (item) => [item, conditions.demand[item.category]] as const,
+    (item) =>
+      [item, conditions.demand[item.category] * (item.offer ? PROMOTIONS.appealBoost : 1)] as const,
   );
   const alcohol = CATALOG.filter((item) => item.ageRestricted);
   const size = Math.max(

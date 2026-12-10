@@ -5,8 +5,11 @@
  * vary widely with the area, the time of day and how serious the call is.
  */
 export const MEDICAL = {
-  /** People taken ill each hour while the store is open, customers and staff together. */
-  perHour: 0.12,
+  /**
+   * People taken ill each hour while the store is open, customers and staff together.
+   * Equivalent to roughly one medical incident every two trading days on average.
+   */
+  perHour: 0.03,
   /** Share of them who are staff rather than customers. */
   staffShare: 0.2,
   /** Seconds from the 999 call until the paramedics walk in. */
