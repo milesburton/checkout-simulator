@@ -32,6 +32,10 @@ export interface IncidentDeps {
   };
   /** Sends somebody who reached the door home again. Returns the conditions they set off in. */
   sendHome(id: number): Conditions;
+  /** Sends any couriers still inside out when the doors close. */
+  evacuateCouriers(): void;
+  /** Pauses or resumes shelf restocking. */
+  pauseRestocking(paused: boolean): void;
 }
 
 const NEWS: Readonly<Record<Incident, { starts: string; ends: string }>> = {
@@ -63,6 +67,10 @@ const FAULT_SEED = 0x5bd1e995;
 
 const FROZEN = CATALOG.filter((item) => item.category === Category.Frozen);
 const FROZEN_COST = FROZEN.reduce((sum, item) => sum + item.cost, 0) / FROZEN.length;
+const CHILLED_CATEGORIES = new Set<Category>([Category.Dairy, Category.Chilled]);
+const CHILLED_COST =
+  CATALOG.filter((item) => CHILLED_CATEGORIES.has(item.category)).reduce((sum, item) => sum + item.cost, 0) /
+  CATALOG.filter((item) => CHILLED_CATEGORIES.has(item.category)).length;
 
 /**
  * Incidents: card payments failing, a cyber attack, a power cut or a freezer failure, each for a
@@ -81,6 +89,8 @@ export class Incidents {
   private written = { items: 0, cost: 0 };
   /** Whether the freezers have already warmed up in the current power cut. */
   private thawed = false;
+  /** Whether the chilled cabinets have already warmed up in the current power cut. */
+  private chilledWarmed = false;
   /** Which self-checkouts break down. */
   private readonly faultRng: Rng;
 
@@ -171,10 +181,14 @@ export class Incidents {
       case Incident.CyberAttack:
         dock.held = true;
         for (const checkout of checkouts) checkout.paymentPace = CYBER_ATTACK.payment;
+        this.deps.pauseRestocking(true);
         break;
       case Incident.PowerCut:
         this.thawed = false;
+        this.chilledWarmed = false;
         for (const checkout of checkouts) checkout.outOfOrder = 'Power cut';
+        this.deps.evacuateCouriers();
+        this.deps.pauseRestocking(true);
         break;
       case Incident.FreezerFailure:
         for (const shelf of this.frozenShelves()) shelf.outOfOrder = true;
@@ -194,6 +208,9 @@ export class Incidents {
     }
     this.deps.dock.held = false;
     for (const shelf of this.frozenShelves()) shelf.outOfOrder = false;
+    if (spell.kind === Incident.PowerCut || spell.kind === Incident.CyberAttack) {
+      this.deps.pauseRestocking(false);
+    }
     this.store.notice(NEWS[spell.kind].ends);
   }
 
@@ -214,10 +231,14 @@ export class Incidents {
       this.walkedOut++;
       this.lostSales += value;
     }
-    const warm = this.store.clock - from >= POWER_CUT.freezersHold;
-    if (kind === Incident.PowerCut && warm && !this.thawed) {
+    const elapsed = this.store.clock - from;
+    if (kind === Incident.PowerCut && elapsed >= POWER_CUT.freezersHold && !this.thawed) {
       this.thawed = true;
       this.writeOffFrozen();
+    }
+    if (kind === Incident.PowerCut && elapsed >= POWER_CUT.chilledHold && !this.chilledWarmed) {
+      this.chilledWarmed = true;
+      this.writeOffChilled();
     }
   }
 
@@ -237,6 +258,22 @@ export class Incidents {
 
   private frozenShelves(): Tile[] {
     return this.store.map.shelves.filter(({ category }) => category === Category.Frozen);
+  }
+
+  /** Chilled and dairy food held above 8 °C for 4+ hours must be discarded. */
+  private writeOffChilled(): void {
+    let items = 0;
+    for (const shelf of this.store.map.shelves) {
+      if (!CHILLED_CATEGORIES.has(shelf.category as Category)) continue;
+      items += Math.floor(shelf.stock);
+      shelf.stock = 0;
+    }
+    if (items === 0) return;
+    this.written.items += items;
+    this.written.cost += items * CHILLED_COST;
+    this.store.notice(
+      `${items} chilled items written off after 4 hours without power, costing £${Math.round(items * CHILLED_COST)}`,
+    );
   }
 
   /** Food that has thawed cannot be sold or frozen again, so all of it is thrown away. */

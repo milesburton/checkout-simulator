@@ -62,6 +62,8 @@ export const CYBER_ATTACK = {
 export const POWER_CUT = {
   /** Seconds the freezers keep food frozen without power. After that, it is all thrown away. */
   freezersHold: 5400,
+  /** Seconds before chilled food (dairy, chilled) passes food-safety thresholds without refrigeration. */
+  chilledHold: 14400,
 } as const;
 
 /** Self-checkouts that break down together, waiting for an engineer. */

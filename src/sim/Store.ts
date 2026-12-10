@@ -298,6 +298,8 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
       dock: this.backOfHouse,
       orders: this.orderDesk,
       sendHome: (id) => this.arrivals.sendHome(id),
+      evacuateCouriers: () => this.orderDesk.evacuateCouriers(),
+      pauseRestocking: (paused) => { this.backOfHouse.restockingPaused = paused; },
     });
     this.medical = new Medical(context, this.staffing, this.pile, {
       customers: () => this.customers,
@@ -501,7 +503,8 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
     this.incidents.update();
     for (const { id, delay } of this.carPark.takeArrivals()) {
       const courier = this.orderDesk.arrived(id);
-      if (courier) this.orderDesk.admit(courier);
+      if (courier && this.incidents.doorsShut) this.orderDesk.turnAwayCourier(courier);
+      else if (courier) this.orderDesk.admit(courier);
       else if (this.isClosed) this.arrivals.lockOut(id);
       else if (!this.incidents.turnAway(id)) this.spawnCustomer(id, delay);
     }
