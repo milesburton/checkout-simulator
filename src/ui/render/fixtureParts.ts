@@ -20,7 +20,8 @@ export function checkoutParts(ctx: Ctx, checkout: Checkout): Drawable[] {
   const { x, y } = machine;
   const depth = x + y + 1;
   const locked = checkout.phase === CheckoutPhase.Help;
-  const open = checkout.accepting;
+  const dead = checkout.outOfOrder !== null;
+  const open = checkout.accepting && !dead;
   const light = locked || !open ? '#ff3b30' : checkout.current ? '#ffc83d' : '#7be07b';
   const lamp = (at: Point): void => {
     if (locked) circle(ctx, at.x, at.y, 9, 'rgba(255, 59, 48, 0.35)');
@@ -33,7 +34,8 @@ export function checkoutParts(ctx: Ctx, checkout: Checkout): Drawable[] {
     const drawScreen = (): void => {
       if (facesViewer) {
         onFront(ctx, x + 0.2, y + 0.34, 33.6, () => {
-          rect(ctx, 1.4, 1.6, 16.4, 13, locked ? '#d8392f' : '#3d8fe0', 1);
+          rect(ctx, 1.4, 1.6, 16.4, 13, locked ? '#d8392f' : dead ? '#4b5359' : '#3d8fe0', 1);
+          if (dead) return;
           rect(ctx, 3, 4, 8, 1.6, 'rgba(255, 255, 255, 0.9)');
           rect(ctx, 3, 7.4, 5, 1.6, 'rgba(255, 255, 255, 0.65)');
           rect(ctx, 12.5, 4, 3.8, 7.5, locked ? '#ffd9d4' : '#8fe0a0', 0.8);

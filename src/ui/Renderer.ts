@@ -11,6 +11,7 @@ import { onTop } from './iso';
 import type { Ctx } from './paint';
 import { drawLeftBehind, drawWetFloor, drawWetFloorSign } from './peopleArt';
 import { checkoutParts, gatePart, orderBagParts } from './render/fixtureParts';
+import { drawBanner, drawIncidentSigns, drawPowerCut, tapeParts } from './render/incidentArt';
 import { SANTA } from './render/looks';
 import { Motion } from './render/Motion';
 import { drawFairyLights, drawGuardianMarkings, drawSigns, drawThoughts } from './render/overlays';
@@ -143,6 +144,7 @@ export class Renderer {
         return { depth: sign.x + sign.y, draw: () => drawWetFloorSign(ctx, sign) };
       }),
       ...gatePart(ctx, store),
+      ...tapeParts(ctx, store),
     ].sort((a, b) => a.depth - b.depth);
     let next = 0;
     for (const fixture of fixtures.placed) {
@@ -157,6 +159,7 @@ export class Renderer {
     while (next < moving.length) moving[next++].draw();
 
     drawFrontWalls(ctx, map);
+    drawPowerCut(ctx, store);
     if (store.config.season === Season.Christmas) drawFairyLights(ctx, time);
     for (const part of outdoors) if (!part.behindGlass) part.draw();
 
@@ -167,6 +170,9 @@ export class Renderer {
     drawWeather(ctx, weather.now, weather.sky, camera, viewport, time);
     lookThroughCamera(ctx);
     drawSigns(ctx, store);
+    drawIncidentSigns(ctx, store);
     drawThoughts(ctx, store);
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+    drawBanner(ctx, store, viewport);
   }
 }
