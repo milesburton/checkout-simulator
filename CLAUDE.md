@@ -41,3 +41,11 @@ npm run build
 
 The repository is private, but the GitHub Pages site is public. Every push to `main` that passes CI
 is deployed, so nothing private may go into `src/`.
+
+## Local delegate
+
+For every commit, draft the message with `delegate_to_local` (task `commit_message`, input = the
+staged diff). For every PR description, use task `pr_body`.
+Review the draft. Use it as-is, edit it, or write your own, then always call `delegate_feedback`
+with the callId and `accepted`, `edited` or `rejected` (plus a short note when edited or rejected).
+If `delegate_to_local` returns `ok: false`, write the text yourself and carry on.

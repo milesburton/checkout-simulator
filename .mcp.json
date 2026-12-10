@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "local-delegate": {
+      "command": "node",
+      "args": ["/home/miles/dummy-project-for-local-tasks/local-delegate/src/server.ts"],
+      "env": {
+        "NODE_EXTRA_CA_CERTS": "/home/miles/.local/share/homelab/homelab-ca-root.pem",
+        "LOCAL_LLM_LOG": "/home/miles/.local/state/local-delegate/calls.jsonl",
+        "LOCAL_LLM_URL": "https://llm.home.arpa/v1",
+        "LOCAL_LLM_MODEL": "local-fast",
+        "LOCAL_LLM_KEY_FILE": "/home/miles/.config/local-delegate/key"
+      }
+    }
+  }
+}
