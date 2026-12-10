@@ -21,6 +21,13 @@ export interface Totals {
   scaredOff: number;
   cutShort: number;
   lostToAlarm: number;
+  customersIll: number;
+  staffIll: number;
+  ambulanceCalls: number;
+  /** Ambulances that have arrived, and the seconds they took between them. */
+  ambulancesArrived: number;
+  responseSeconds: number;
+  firstAidSeconds: number;
   /** Seconds of till and guardian staff time spent filling shelves. */
   cashierRestocking: number;
   guardianRestocking: number;
@@ -79,6 +86,12 @@ export function emptyTotals(): Totals {
     scaredOff: 0,
     cutShort: 0,
     lostToAlarm: 0,
+    customersIll: 0,
+    staffIll: 0,
+    ambulanceCalls: 0,
+    ambulancesArrived: 0,
+    responseSeconds: 0,
+    firstAidSeconds: 0,
     cashierRestocking: 0,
     guardianRestocking: 0,
     couriers: 0,

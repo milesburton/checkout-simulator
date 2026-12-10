@@ -30,6 +30,20 @@ export class Cashier {
     this.position = { ...this.till };
   }
 
+  /** Taken ill or gone home ill: either way, off for the rest of the day. */
+  get isIll(): boolean {
+    return this.state === CashierState.Unwell || this.state === CashierState.OffSick;
+  }
+
+  /** Taken ill at an empty till or on a break. The lane stays closed for the rest of the day. */
+  fallIll(): void {
+    this.state = CashierState.Unwell;
+    this.path = [];
+    this.run = null;
+    this.checkout.accepting = false;
+    this.checkout.staffed = false;
+  }
+
   isDueBreak(clock: number): boolean {
     return clock >= this.nextBreak;
   }
@@ -88,6 +102,8 @@ export class Cashier {
         this.checkout.accepting = true;
         break;
       case CashierState.OnTill:
+      case CashierState.Unwell:
+      case CashierState.OffSick:
         break;
     }
   }

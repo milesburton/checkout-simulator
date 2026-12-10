@@ -267,6 +267,8 @@ export class Forecourt {
       profile: null,
       isThief: false,
       isOfficer: false,
+      isMedic: false,
+      isPatient: false,
       isMotorist: true,
       position: door,
       load: { items: 0 },

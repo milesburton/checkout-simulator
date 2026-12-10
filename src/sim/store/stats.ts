@@ -170,6 +170,13 @@ export function buildStats(sources: StatsSources): StoreStats {
       cutShort: totals.cutShort,
       lostToAlarm: totals.lostToAlarm,
     },
+    medical: {
+      customersIll: totals.customersIll,
+      staffIll: totals.staffIll,
+      ambulanceCalls: totals.ambulanceCalls,
+      avgResponseSeconds: average(totals.responseSeconds, totals.ambulancesArrived),
+      firstAidSeconds: totals.firstAidSeconds,
+    },
     deliveries: sources.orderDesk.stats(),
     tempers: {
       rows: totals.rows,

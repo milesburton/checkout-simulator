@@ -8,6 +8,7 @@ export enum VehicleKind {
   Bus = 'Bus',
   Lorry = 'Lorry',
   Police = 'Police car',
+  Ambulance = 'Ambulance',
   /** Fuel for the petrol station. */
   Tanker = 'Tanker',
 }

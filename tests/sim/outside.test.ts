@@ -188,8 +188,10 @@ describe('outside', () => {
       store.advance(1);
     }
     expect(nearDoor / entered).toBeGreaterThan(0.9);
-    // Tankers only come when the petrol station runs low: see forecourt.test.ts.
-    const expected = Object.values(VehicleKind).filter((kind) => kind !== VehicleKind.Tanker);
+    // Tankers only come when the petrol station runs low (see forecourt.test.ts), and ambulances
+    // only when somebody is taken ill (see medical.test.ts).
+    const rare: VehicleKind[] = [VehicleKind.Tanker, VehicleKind.Ambulance];
+    const expected = Object.values(VehicleKind).filter((kind) => !rare.includes(kind));
     expect(seen).toEqual(new Set(expected));
   });
 

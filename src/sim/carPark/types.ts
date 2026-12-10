@@ -59,6 +59,9 @@ export interface Walker {
   profile: CustomerProfile | null;
   isThief: boolean;
   isOfficer: boolean;
+  /** A paramedic, and somebody they are taking away on a stretcher. */
+  isMedic: boolean;
+  isPatient: boolean;
   /** A driver at the petrol station. */
   isMotorist: boolean;
   position: Point;

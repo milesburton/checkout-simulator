@@ -15,6 +15,7 @@ export {
   WarehouseState,
 } from './model/staff';
 export { PoliceState, SecurityState, ThiefKind, ThiefState } from './model/security';
+export { AmbulanceState, PatientKind } from './model/medical';
 export { VehicleKind } from './model/outside';
 export { DayPhase, Season, StoreEvent, Weather } from './model/conditions';
 export type { Effects, Sky } from './model/conditions';
@@ -27,6 +28,7 @@ export type {
   DeliveryStats,
   FuelStats,
   LaneStats,
+  MedicalStats,
   MoodStats,
   SecurityStats,
   StaffStats,

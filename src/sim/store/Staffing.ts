@@ -50,11 +50,16 @@ export class Staffing {
     this.countStaffTime();
   }
 
+  /** Guardians at work today: everybody but those taken ill. */
+  get guardiansAtWork(): Guardian[] {
+    return this.guardians.filter((guardian) => !guardian.isIll);
+  }
+
   /** A go-back to clear or, with no cashiers, shelves to fill, while another guardian stays put. */
   claimGuardianJob(): StaffJob | null {
     const busy = this.guardians.filter((guardian) => guardian.run).length;
     // Somebody stays with the machines, unless there is only one guardian to do everything.
-    if (busy > 0 && busy >= this.guardians.length - 1) return null;
+    if (busy > 0 && busy >= this.guardiansAtWork.length - 1) return null;
     return this.goBacks.claim() ?? (this.cashiers.length > 0 ? null : this.shelves.planRestock());
   }
 
@@ -70,7 +75,7 @@ export class Staffing {
 
   canWalkAway(guardian: Guardian): boolean {
     return this.guardians.some(
-      (each) => each !== guardian && each.state !== GuardianState.CoolingOff,
+      (each) => each !== guardian && each.state !== GuardianState.CoolingOff && !each.isIll,
     );
   }
 
@@ -98,7 +103,8 @@ export class Staffing {
 
   /** Decides who leaves their till for a break or to restock, keeping enough lanes open. */
   private manageCashiers(): void {
-    const count = this.cashiers.length;
+    // Anybody taken ill is off for the day, and their lane stays closed.
+    const count = this.cashiers.filter((each) => !each.isIll).length;
     const onTill = this.cashiers.filter((each) => each.state === CashierState.OnTill);
     // A lone cashier can only leave if there are self-checkouts, which there then always are.
     const minimum = count === 1 ? 0 : Math.ceil(count * STAFF.minimumOpen);
