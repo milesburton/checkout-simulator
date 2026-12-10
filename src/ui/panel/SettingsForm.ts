@@ -1,4 +1,4 @@
-import { EVENT_INCIDENTS, LANE_COUNT, MAX_SPEED } from '../../data';
+import { EVENT_INCIDENTS, LANE_COUNT, MAX_SPEED, SCENARIOS } from '../../data';
 import { conditionsFor } from '../../sim/conditions';
 import { clockFace } from '../../sim/day';
 import type { Store } from '../../sim/Store';
@@ -47,6 +47,7 @@ export class SettingsForm {
     zoom: element('zoom', HTMLInputElement),
   };
   readonly choices = {
+    scenario: element('scenario', HTMLSelectElement),
     weather: element('weather', HTMLSelectElement),
     season: element('season', HTMLSelectElement),
     event: element('event', HTMLSelectElement),
@@ -96,6 +97,56 @@ export class SettingsForm {
     this.choices.season.value = config.season;
     inputs.speed.max = String(MAX_SPEED);
     inputs.speed.value = String(speed);
+
+    this.choices.scenario.append(
+      ...SCENARIOS.map((s, i) => {
+        const opt = new Option(s.name, String(i));
+        opt.title = s.description;
+        return opt;
+      }),
+    );
+    this.choices.scenario.addEventListener('change', () => {
+      const index = Number(this.choices.scenario.value);
+      if (!Number.isFinite(index)) return;
+      this.applyScenario(index);
+    });
+    this.form.addEventListener('input', (event) => {
+      if (event.target !== this.choices.scenario) {
+        this.choices.scenario.value = '';
+      }
+    });
+  }
+
+  private applyScenario(index: number): void {
+    const scenario = SCENARIOS[index];
+    if (!scenario) return;
+    const c = scenario.config;
+    const { inputs, choices } = this;
+    inputs.customersPerMinute.value = String(c.customersPerMinute);
+    inputs.selfCheckoutRatio.value = String(c.selfCheckoutRatio);
+    inputs.guardians.value = String(c.guardians);
+    inputs.shelfFillers.value = String(c.shelfFillers);
+    inputs.orderStaff.value = String(c.orderStaff);
+    inputs.marshals.value = String(c.marshals);
+    inputs.securityGuards.value = String(c.securityGuards);
+    inputs.foodToGo.checked = c.foodToGo;
+    inputs.receiptGate.checked = c.receiptGate;
+    inputs.purchaseLimit.checked = c.purchaseLimit;
+    inputs.fuelLimit.checked = c.fuelLimit;
+    inputs.changeableWeather.checked = c.changeableWeather;
+    inputs.deliveriesPerHour.value = String(c.deliveriesPerHour);
+    inputs.lorriesPerHour.value = String(c.lorriesPerHour);
+    inputs.opensAt.value = String(c.opensAt);
+    inputs.closesAt.value = String(c.closesAt);
+    inputs.incidentChance.value = String(Math.round(c.incidentChance * 100));
+    choices.weather.value = c.weather;
+    choices.season.value = c.season;
+    choices.event.value = c.event;
+    choices.incidentAt.value = c.incidentAt === null ? '' : String(c.incidentAt);
+    choices.incidentHours.value = String(c.incidentHours);
+    // Trigger a show() refresh so slider labels and pending notice update
+    this.form.dispatchEvent(new Event('input', { bubbles: false }));
+    choices.scenario.value = String(index);
   }
 
   /** The settings as the form has them now. */
