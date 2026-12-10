@@ -32,6 +32,7 @@ import * as camera from './store/camera';
 import { LiveContext } from './store/context';
 import { Crowding } from './store/Crowding';
 import { GoBackPile } from './store/GoBackPile';
+import { callForHelp } from './store/helpCalls';
 import * as lanes from './store/laneChoice';
 import { recordDeparture } from './store/ledger';
 import { OrderDesk } from './store/OrderDesk';
@@ -42,15 +43,7 @@ import { Skies } from './store/Skies';
 import { Staffing } from './store/Staffing';
 import { buildStats } from './store/stats';
 import { emptyTotals } from './store/totals';
-import {
-  CheckoutKind,
-  CustomerState,
-  DayPhase,
-  HelpReason,
-  Mobility,
-  StoreEvent,
-  WalkOut,
-} from './types';
+import { CheckoutKind, CustomerState, DayPhase, Mobility, StoreEvent, WalkOut } from './types';
 import type {
   Camera,
   CustomerMetrics,
@@ -113,19 +106,9 @@ export class Store implements CustomerWorld, CheckoutWorld, CourierWorld, Guardi
 
   constructor(config: Partial<SimConfig> = {}) {
     this.config = sanitise({ ...DEFAULT_CONFIG, ...config });
-    this.events.on('error', ({ lane, reason }) => {
-      const { help, current } = this.checkouts[lane];
-      if (help) this.helpRequests.push(help);
-      if (reason === HelpReason.Reach) {
-        this.totals.reachHelp++;
-        const who = current ? MOBILITY_NAMES[current.mobility] : 'Somebody';
-        this.notice(`${who} cannot reach self-checkout ${lane + 1}: waiting for staff`);
-      }
-      if (reason !== HelpReason.Suspicion) return;
-      this.totals.suspects++;
-      if (!current?.wasGuilty) this.totals.wronglySuspected++;
-      this.notice(`Suspected theft at self-checkout ${lane + 1}: staff diverted`);
-    });
+    this.events.on('error', ({ lane, reason }) =>
+      callForHelp(this.context, this.checkouts[lane], reason, this.helpRequests),
+    );
     this.reset();
     this.centreOn(project(this.map.width / 2, this.map.height / 2));
   }
