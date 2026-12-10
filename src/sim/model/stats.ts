@@ -1,5 +1,6 @@
 import type { CheckoutKind } from './checkouts';
 import type { DayPhase } from './conditions';
+import type { IncidentStats } from './incidents';
 
 /** The figures the store reports. */
 
@@ -214,5 +215,6 @@ export interface StoreStats {
   mood: MoodStats;
   walkOuts: WalkOutStats;
   day: DayStats;
+  incidents: IncidentStats;
   lanes: Record<CheckoutKind, LaneStats>;
 }

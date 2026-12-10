@@ -36,6 +36,10 @@ export class OrderDesk implements OrderWorld {
   private readonly expected = new Map<number, Courier>();
   private nextCourier: number;
   private count = 0;
+  /** Whether the ordering system is down at a time, so that no order can come in. */
+  offlineAt: (clock: number) => boolean = () => false;
+  /** Orders that could not be placed while it was, and their retail value. */
+  refused = { orders: 0, value: 0 };
 
   constructor(
     private readonly store: StoreContext,
@@ -83,6 +87,11 @@ export class OrderDesk implements OrderWorld {
       const id = -++this.count;
       const courier = new Courier(id, createRng(Math.floor(this.rng() * 2 ** 32)));
       this.nextCourier += this.courierGap();
+      if (this.offlineAt(at)) {
+        this.refused.orders++;
+        this.refused.value += courier.orderValue;
+        continue;
+      }
       if (!this.isStaffed) {
         this.dispatched.push({ courier, at });
         continue;

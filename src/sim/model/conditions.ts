@@ -21,6 +21,12 @@ export enum StoreEvent {
   PanicBuying = 'Panic buying (Covid-19)',
   /** Like September 2021: few tankers, and drivers queue for fuel they do not need. */
   PetrolCrisis = 'Petrol crisis (2021)',
+  /** Incidents: they start at a set time and last for a set while. See model/incidents. */
+  CardOutage = 'Card payments down (cash only)',
+  CyberAttack = 'Cyber attack',
+  PowerCut = 'Power cut',
+  FreezerFailure = 'Freezer failure',
+  CheckoutFault = 'Self-checkout fault',
 }
 
 /** What a kind of weather, a season or an event changes. Anything left out stays as it is. */

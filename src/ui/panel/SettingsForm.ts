@@ -1,10 +1,23 @@
-import { LANE_COUNT, MAX_SPEED } from '../../data';
+import { EVENT_INCIDENTS, LANE_COUNT, MAX_SPEED } from '../../data';
 import { conditionsFor } from '../../sim/conditions';
 import { clockFace } from '../../sim/day';
 import type { Store } from '../../sim/Store';
 import { Season, StoreEvent, Weather } from '../../sim/types';
 import type { SimConfig } from '../../sim/types';
 import { element, setText } from './format';
+
+/** Hours of the day that an incident chosen as the event can start at. */
+const INCIDENT_STARTS = Array.from({ length: 17 }, (_, index) => index + 6);
+
+const INCIDENT_LENGTHS: readonly (readonly [number, string])[] = [
+  [0.5, '30 minutes'],
+  [1, '1 hour'],
+  [2, '2 hours'],
+  [3, '3 hours'],
+  [4, '4 hours'],
+  [6, '6 hours'],
+  [24, 'The rest of the day'],
+];
 
 /** The settings form: what it says, and whether a reset is needed to apply it. */
 export class SettingsForm {
@@ -23,6 +36,7 @@ export class SettingsForm {
     purchaseLimit: element('purchase-limit', HTMLInputElement),
     fuelLimit: element('fuel-limit', HTMLInputElement),
     changeableWeather: element('changeable-weather', HTMLInputElement),
+    incidentChance: element('incident-chance', HTMLInputElement),
     deliveriesPerHour: element('deliveries', HTMLInputElement),
     lorriesPerHour: element('lorries', HTMLInputElement),
     speed: element('speed', HTMLInputElement),
@@ -32,8 +46,11 @@ export class SettingsForm {
     weather: element('weather', HTMLSelectElement),
     season: element('season', HTMLSelectElement),
     event: element('event', HTMLSelectElement),
+    incidentAt: element('incident-at', HTMLSelectElement),
+    incidentHours: element('incident-hours', HTMLSelectElement),
   };
   private readonly pending = element('pending', HTMLParagraphElement);
+  private readonly incidentSettings = element('incident-settings', HTMLDivElement);
 
   constructor(
     private readonly store: Store,
@@ -60,6 +77,16 @@ export class SettingsForm {
     this.choices.season.append(...Object.values(Season).map((each) => new Option(each)));
     this.choices.event.append(...Object.values(StoreEvent).map((each) => new Option(each)));
     this.choices.event.value = config.event;
+    this.choices.incidentAt.append(
+      new Option('At a random time', ''),
+      ...INCIDENT_STARTS.map((hour) => new Option(clockFace(hour * 3600), String(hour))),
+    );
+    this.choices.incidentAt.value = config.incidentAt === null ? '' : String(config.incidentAt);
+    this.choices.incidentHours.append(
+      ...INCIDENT_LENGTHS.map(([hours, text]) => new Option(text, String(hours))),
+    );
+    this.choices.incidentHours.value = String(config.incidentHours);
+    inputs.incidentChance.value = String(Math.round(config.incidentChance * 100));
     this.choices.weather.value = config.weather;
     this.choices.season.value = config.season;
     inputs.speed.max = String(MAX_SPEED);
@@ -85,6 +112,10 @@ export class SettingsForm {
       changeableWeather: this.inputs.changeableWeather.checked,
       season: this.choices.season.value as Season,
       event: this.choices.event.value as StoreEvent,
+      incidentAt:
+        this.choices.incidentAt.value === '' ? null : Number(this.choices.incidentAt.value),
+      incidentHours: Number(this.choices.incidentHours.value),
+      incidentChance: this.inputs.incidentChance.valueAsNumber / 100,
       opensAt: this.inputs.opensAt.valueAsNumber,
       closesAt: this.inputs.closesAt.valueAsNumber,
     };
@@ -116,6 +147,8 @@ export class SettingsForm {
       next.orderStaff === 0 ? 'None: guardians hand over' : String(next.orderStaff),
     );
     show(this.inputs.securityGuards, String(next.securityGuards));
+    const chance = Math.round(next.incidentChance * 100);
+    show(this.inputs.incidentChance, chance === 0 ? 'Never' : `${chance}% of days`);
     show(this.inputs.opensAt, clockFace(next.opensAt * 3600));
     show(this.inputs.closesAt, clockFace(next.closesAt * 3600));
     show(this.inputs.speed, speed === 1 ? 'Real time' : `${speed}×`);
@@ -123,6 +156,8 @@ export class SettingsForm {
       button.setAttribute('aria-pressed', String(Number(button.dataset.speed) === speed));
     }
     show(this.inputs.zoom, `${Number(this.inputs.zoom.value).toFixed(2)}×`);
+
+    this.incidentSettings.hidden = EVENT_INCIDENTS[next.event] === undefined;
 
     const changed = (Object.keys(next) as (keyof typeof next)[]).some(
       (key) => next[key] !== config[key],

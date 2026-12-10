@@ -28,6 +28,7 @@ export class Shelves {
   takeStock(shelf: Tile, wanted: number): number {
     let found = 0;
     const takeFrom = (tile: Tile): void => {
+      if (tile.outOfOrder) return;
       const taken = Math.min(wanted - found, Math.floor(tile.stock));
       tile.stock -= taken;
       found += taken;
@@ -52,7 +53,10 @@ export class Shelves {
   putBack(items: readonly CatalogItem[]): void {
     for (const item of items) {
       const shelf = this.store.map.shelves.find(
-        (each) => each.category === this.shelvedAt(item) && each.stock <= STOCK.shelfCapacity - 1,
+        (each) =>
+          each.category === this.shelvedAt(item) &&
+          !each.outOfOrder &&
+          each.stock <= STOCK.shelfCapacity - 1,
       );
       if (shelf) shelf.stock++;
     }
@@ -90,7 +94,9 @@ export class Shelves {
 
   lowShelves(): Tile[] {
     const threshold = STOCK.shelfCapacity * STOCK.restockBelow;
-    return this.store.map.shelves.filter((shelf) => !shelf.reserved && shelf.stock < threshold);
+    return this.store.map.shelves.filter(
+      (shelf) => !shelf.reserved && !shelf.outOfOrder && shelf.stock < threshold,
+    );
   }
 
   /** Share of each department's shelf space that is stocked or about to be. */
@@ -134,6 +140,7 @@ export class Shelves {
       .filter(
         (shelf) =>
           !shelf.reserved &&
+          !shelf.outOfOrder &&
           shelf.category === first.category &&
           shelf.stock < STOCK.shelfCapacity * 0.75 &&
           distance(shelf) < 10,

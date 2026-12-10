@@ -19,6 +19,8 @@ export { VehicleKind } from './model/outside';
 export { DayPhase, Season, StoreEvent, Weather } from './model/conditions';
 export type { Effects, Sky } from './model/conditions';
 export type { SimConfig } from './model/config';
+export { Incident } from './model/incidents';
+export type { IncidentStats, IncidentSpell } from './model/incidents';
 export type {
   AccessStats,
   DayStats,

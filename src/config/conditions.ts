@@ -121,6 +121,12 @@ export const FORECAST = {
 /** What happens on top of the time of year. */
 export const EVENTS: Readonly<Record<StoreEvent, Effects>> = {
   [StoreEvent.None]: {},
+  // Incidents change nothing all day: they start and stop during the run (see incidents.ts).
+  [StoreEvent.CardOutage]: {},
+  [StoreEvent.CyberAttack]: {},
+  [StoreEvent.PowerCut]: {},
+  [StoreEvent.FreezerFailure]: {},
+  [StoreEvent.CheckoutFault]: {},
   // Offices are empty, so few come for lunch. Everybody else stocks up.
   // People save what fuel they have and walk or take the bus instead.
   [StoreEvent.PetrolCrisis]: {

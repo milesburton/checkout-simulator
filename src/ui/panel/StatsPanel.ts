@@ -1,7 +1,7 @@
 import type { Store } from '../../sim/Store';
-import { clockFace, tradingSeconds } from '../../sim/day';
+import { clockFace, runStart, tradingSeconds } from '../../sim/day';
 import { CheckoutKind } from '../../sim/types';
-import type { LaneStats, Weather } from '../../sim/types';
+import type { IncidentStats, LaneStats, Weather } from '../../sim/types';
 import { duration, element, moodText, pounds, poundsAndPence, setText } from './format';
 
 /** The live figures in the side panel. */
@@ -87,6 +87,14 @@ export class StatsPanel {
     accessHelped: element('stat-access-helped', HTMLElement),
     stormedOut: element('stat-stormed-out', HTMLElement),
     staffUpset: element('stat-staff-upset', HTMLElement),
+    incident: element('stat-incident', HTMLElement),
+    incidentTime: element('stat-incident-time', HTMLElement),
+    incidentWalked: element('stat-incident-walked', HTMLElement),
+    incidentAway: element('stat-incident-away', HTMLElement),
+    incidentOrders: element('stat-incident-orders', HTMLElement),
+    incidentLorries: element('stat-incident-lorries', HTMLElement),
+    incidentSales: element('stat-incident-sales', HTMLElement),
+    incidentWrittenOff: element('stat-incident-written-off', HTMLElement),
   };
   private readonly laneRows = {
     [CheckoutKind.Self]: element('lanes-self', HTMLTableRowElement),
@@ -200,8 +208,30 @@ export class StatsPanel {
     setText(this.stats.accessHelped, String(access.helped));
     setText(this.stats.stormedOut, String(tempers.stormedOut));
     setText(this.stats.staffUpset, String(tempers.staffUpset));
+    this.incidentRows(stats.incidents);
     this.laneRow(CheckoutKind.Self, stats.lanes[CheckoutKind.Self]);
     this.laneRow(CheckoutKind.Manned, stats.lanes[CheckoutKind.Manned]);
+  }
+
+  private incidentRows(incidents: IncidentStats): void {
+    const start = runStart(this.store.config);
+    const spell = incidents.active ?? incidents.log[incidents.log.length - 1];
+    let what = 'None';
+    if (spell) {
+      const from = clockFace(start + spell.from);
+      const to = clockFace(start + spell.to);
+      what = incidents.active ? `${spell.kind} to ${to}` : `${spell.kind}, ${from} to ${to}`;
+      if (incidents.log.length > 1) what += ` (${incidents.log.length} so far)`;
+    }
+    setText(this.stats.incident, what);
+    setText(this.stats.incidentTime, `${Math.round(incidents.disruptionSeconds / 60)} min`);
+    setText(this.stats.incidentWalked, String(incidents.walkedOut));
+    setText(this.stats.incidentAway, String(incidents.turnedAway));
+    setText(this.stats.incidentOrders, String(incidents.ordersRefused));
+    setText(this.stats.incidentLorries, String(incidents.lorriesCancelled));
+    setText(this.stats.incidentSales, pounds.format(incidents.salesLost));
+    const { itemsWrittenOff: items, writtenOffCost: cost } = incidents;
+    setText(this.stats.incidentWrittenOff, `${items} items, ${pounds.format(cost)}`);
   }
 
   private laneRow(kind: CheckoutKind, lane: LaneStats): void {

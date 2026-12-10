@@ -1,4 +1,10 @@
-import { MAX_GUARDIANS, MAX_ORDER_STAFF, MAX_SECURITY_GUARDS, MAX_SHELF_FILLERS } from '../../data';
+import {
+  MAX_GUARDIANS,
+  MAX_INCIDENT_CHANCE,
+  MAX_ORDER_STAFF,
+  MAX_SECURITY_GUARDS,
+  MAX_SHELF_FILLERS,
+} from '../../data';
 import { clamp } from '../../utils';
 import type { SimConfig } from '../types';
 
@@ -19,6 +25,9 @@ export function sanitise(config: SimConfig): SimConfig {
     changeableWeather: config.changeableWeather,
     season: config.season,
     event: config.event,
+    incidentAt: config.incidentAt === null ? null : clamp(config.incidentAt, 0, 24),
+    incidentHours: clamp(config.incidentHours, 0.25, 24),
+    incidentChance: clamp(config.incidentChance, 0, MAX_INCIDENT_CHANCE),
     purchaseLimit: config.purchaseLimit,
     fuelLimit: config.fuelLimit,
     opensAt: clamp(Math.round(config.opensAt), 0, 23),

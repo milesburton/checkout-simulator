@@ -49,6 +49,24 @@ customer mood and how many customers would not come back.
 - **Surroundings:** a shared road, car park, buses, taxis and a petrol station.
 - **Conditions:** weather, Christmas trading, panic buying (with suppliers rationing toilet roll) and
   a fuel crisis, with optional purchase limits.
+- **Incidents:** five kinds of disruption, each testing self-checkouts in a different way. Choose
+  one as the event, with a start time (or one picked from the seed) and how long it lasts, or set the
+  chance of an incident on any given day. Random incidents are weighted to how often they happen:
+  self-checkout faults most, then freezer failures and card outages, and power cuts and cyber attacks
+  rarely. The chance is 0 by default, and with no incident nothing changes.
+  - _Self-checkout fault:_ one to three self-checkouts break down until an engineer fixes them.
+  - _Card payments down:_ only cash is taken. Most self-checkouts cannot take cash, so they stop
+    (a quarter do, by default); tills keep going but take longer to pay at. Customers without cash
+    leave their shopping. In July 2024 the CrowdStrike outage disrupted card payments at UK
+    supermarkets in this way.
+  - _Cyber attack:_ ordering and stock systems are down, so no lorries are sent and shelves empty
+    as the day goes on, app orders stop, and contactless is switched off. Co-op and Marks & Spencer
+    both suffered attacks like this in spring 2025.
+  - _Power cut:_ tills, self-checkouts and lights fail. The store shuts its doors, everybody still
+    shopping leaves their basket behind, and if the power is off for long enough the frozen food
+    warms and is thrown away.
+  - _Freezer failure:_ the frozen food on the shop floor is thrown away and the aisle taped off
+    until it is fixed, so frozen sales are lost.
 
 ## Screenshots
 
@@ -61,6 +79,12 @@ customer mood and how many customers would not come back.
 | ![Self-checkouts with a guardian and a customer waiting at a locked machine](docs/screenshots/self-checkouts.png) | ![Mood faces over customers queuing, one of them angry](docs/screenshots/mood.png) |
 | **Petrol crisis**                                                                                                 | **Mobility**                                                                       |
 | ![The petrol station during a fuel crisis, with a tanker unloading](docs/screenshots/petrol-crisis.png)           | ![Wheelchair, pushchair and mobility scooter users](docs/screenshots/mobility.png) |
+
+| Power cut                                                                                                 | Card payments down                                                                                 |
+| --------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| ![The store in darkness during a power cut, with the doors shut](docs/screenshots/incident-power-cut.png) | ![Self-checkouts out of use while only cash is taken](docs/screenshots/incident-card-payments.png) |
+
+![The frozen aisle taped off after a freezer failure](docs/screenshots/incident-freezer-failure.png)
 
 ## Example results
 

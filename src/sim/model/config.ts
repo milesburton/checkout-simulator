@@ -25,6 +25,17 @@ export interface SimConfig {
   changeableWeather: boolean;
   season: Season;
   event: StoreEvent;
+  /**
+   * When the incident chosen as the event starts, in hours since midnight, or null for a time
+   * picked from the seed. How long it lasts, in hours.
+   */
+  incidentAt: number | null;
+  incidentHours: number;
+  /**
+   * The chance, from 0 to 1, that any given trading day has at least one incident at random, on
+   * top of any chosen as the event. 0 for none.
+   */
+  incidentChance: number;
   /** Whether hoarded products are rationed. */
   purchaseLimit: boolean;
   /** Whether each driver may only buy so much fuel. */
